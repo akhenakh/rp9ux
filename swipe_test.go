@@ -1,0 +1,116 @@
+package rp9ux
+
+import "testing"
+
+func swipeArea(c *Canvas) Rect { return R(0, 0, c.W, c.H) }
+
+func tapSwipe(c *Canvas, k *SwipeKeyboard, p *Pointer, x, y int16) KeyEvent {
+	p.Update(x, y, true)
+	ev := c.SwipeKeyboard(swipeArea(c), p, k, 10)
+	p.Update(x, y, false)
+	if ev.Kind != KeyNone {
+		return ev
+	}
+	return c.SwipeKeyboard(swipeArea(c), p, k, 11)
+}
+
+func swipeKeyPoint(c *Canvas, k *SwipeKeyboard, i int) (int16, int16) {
+	r := k.KeyRect(swipeArea(c), i)
+	return r.X + r.W/2, r.Y + r.H/2
+}
+
+func swipeFuncPoint(c *Canvas, k *SwipeKeyboard, i int) (int16, int16) {
+	a := k.KeyArea(swipeArea(c))
+	gap := 2 * c.Scale
+	w := (a.W - 3*gap) / 4
+	return a.X + int16(i)*(w+gap) + w/2, a.Bottom() + gap + c.M.ButtonH/2
+}
+
+func TestSwipeTextLowercaseAndShift(t *testing.T) {
+	c := New(320, 240)
+	var k SwipeKeyboard
+	var p Pointer
+	c.SwipeKeyboard(swipeArea(c), &p, &k, 0)
+
+	x, y := swipeKeyPoint(c, &k, 0)
+	if ev := tapSwipe(c, &k, &p, x, y); ev != (KeyEvent{Kind: KeyRune, R: 'q'}) {
+		t.Fatalf("tap = %+v, want q", ev)
+	}
+	sx, sy := swipeFuncPoint(c, &k, 0)
+	tapSwipe(c, &k, &p, sx, sy)
+	if !k.Shift {
+		t.Fatal("shift did not latch")
+	}
+	if ev := tapSwipe(c, &k, &p, x, y); ev != (KeyEvent{Kind: KeyRune, R: 'Q'}) {
+		t.Fatalf("shifted tap = %+v, want Q", ev)
+	}
+	if k.Shift {
+		t.Fatal("shift was not consumed")
+	}
+}
+
+func TestSwipeNumericDirections(t *testing.T) {
+	c := New(320, 240)
+	var k SwipeKeyboard
+	var p Pointer
+	k.Mode = SwipeNumeric
+	c.SwipeKeyboard(swipeArea(c), &p, &k, 0)
+
+	x, y := swipeKeyPoint(c, &k, 0)
+	if ev := tapSwipe(c, &k, &p, x, y); ev != (KeyEvent{Kind: KeyRune, R: '1'}) {
+		t.Fatalf("tap = %+v, want 1", ev)
+	}
+
+	// Hold past the delay, lean right, then release: the right glyph of the
+	// first key is '+'.
+	p.Update(x, y, true)
+	c.SwipeKeyboard(swipeArea(c), &p, &k, 1000)
+	c.SwipeKeyboard(swipeArea(c), &p, &k, 1250)
+	p.Update(x+20, y, true)
+	c.SwipeKeyboard(swipeArea(c), &p, &k, 1260)
+	p.Update(x+20, y, false)
+	if ev := c.SwipeKeyboard(swipeArea(c), &p, &k, 1270); ev != (KeyEvent{Kind: KeyRune, R: '+'}) {
+		t.Fatalf("right swipe = %+v, want +", ev)
+	}
+
+	// The function row adds 0 and a decimal point.
+	zx, zy := swipeFuncPoint(c, &k, 0)
+	if ev := tapSwipe(c, &k, &p, zx, zy); ev != (KeyEvent{Kind: KeyRune, R: '0'}) {
+		t.Fatalf("zero key = %+v, want 0", ev)
+	}
+	dx, dy := swipeFuncPoint(c, &k, 1)
+	if ev := tapSwipe(c, &k, &p, dx, dy); ev != (KeyEvent{Kind: KeyRune, R: '.'}) {
+		t.Fatalf("point key = %+v, want .", ev)
+	}
+}
+
+func TestSwipeHeldKeyIsClearedOnRelease(t *testing.T) {
+	c := New(320, 240)
+	var k SwipeKeyboard
+	var p Pointer
+	c.SwipeKeyboard(swipeArea(c), &p, &k, 0)
+	c.TakeDamage()
+
+	for i := 0; i < 4; i++ {
+		r := k.KeyRect(swipeArea(c), i)
+		x, y := r.X+r.W/2, r.Y+r.H/2
+		p.Update(x, y, true)
+		c.SwipeKeyboard(swipeArea(c), &p, &k, 1000)
+		c.SwipeKeyboard(swipeArea(c), &p, &k, 1300)
+		to := k.KeyRect(swipeArea(c), (i+1)%9)
+		tx, ty := to.X+to.W/2, to.Y+to.H/2
+		p.Update(tx, ty, true)
+		c.SwipeKeyboard(swipeArea(c), &p, &k, 1310)
+		p.Update(tx, ty, false)
+		c.SwipeKeyboard(swipeArea(c), &p, &k, 1320)
+
+		// A clipped repaint must not leave the pressed key navy.
+		c.SetRepaint(to)
+		c.SwipeKeyboard(swipeArea(c), &p, &k, 1330)
+		c.ClearRepaint()
+		face := c.Role(RoleControl)
+		if got := c.At(r.X+5, r.Y+5); got != face {
+			t.Fatalf("key %d after press %d = %d, want face %d", i, i, got, face)
+		}
+	}
+}

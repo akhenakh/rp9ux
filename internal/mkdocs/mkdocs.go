@@ -75,6 +75,8 @@ var shots = []shot{
 	{name: "light", page: tutorial.PageButtons},
 	{name: "dark", page: tutorial.PageButtons, theme: 1},
 	{name: "mono", page: tutorial.PageButtons, theme: 2},
+	{name: "swipe", page: tutorial.PageSwipeText},
+	{name: "swipe-numeric", page: tutorial.PageSwipeNumeric},
 	{name: "scale1", page: tutorial.PageScaling},
 	{name: "scale-bold", page: tutorial.PageScaling, opts: rp9ux.Options{Bold: true}},
 	{name: "scale2", page: tutorial.PageScaling, w: 800, h: 480},
@@ -109,6 +111,7 @@ func Generate(dir string) error {
 	}{
 		{"index.md", indexPage()},
 		{"widgets.md", widgetsPage()},
+		{"swipe.md", swipePage()},
 		{"custom.md", customPage()},
 		{"keyboard.md", keyboardPage()},
 		{"dialogs.md", dialogsPage()},
@@ -330,6 +333,8 @@ func validateMarkers() error {
 		{"tutorial/tutorial.go", "message"},
 		{"tutorial/tutorial.go", "fullscreen"},
 		{"tutorial/tutorial.go", "scaling"},
+		{"tutorial/tutorial.go", "swipe-text"},
+		{"tutorial/tutorial.go", "swipe-numeric"},
 		{"custom/custom.go", "custom-layout"},
 		{"custom/custom.go", "custom-dial"},
 		{filepath.Join("examples", "tutorial", "main.go"), "repaint"},
@@ -366,6 +371,7 @@ from the library.
 ## Pages
 
 - [Widgets](widgets.md) — buttons, choices, fields, gauges, scroll bars, lists
+- [Swipe keyboard](swipe.md) — big keys, taps and directional releases
 - [Custom widget](custom.md) — drawing an interactive control by hand
 - [Keyboard and text](keyboard.md) — the on-screen keyboard and ` + "`TextEdit`" + `
 - [Dialogs](dialogs.md) — message boxes and fullscreen modals
@@ -494,6 +500,41 @@ func widgetsPage() string {
 	b.WriteString("## Redraw\n\nA full frame paints the whole interface, but a tap changes one control. Every\nframe records its interactive rectangles (`Canvas.Hit`, which `Flow` does for\neach widget). The firmware looks up the rectangle under the finger, clips the\nframe to it with `SetRepaint`, and widgets outside it skip drawing entirely, so\na press or a tap redraws one control. Widgets also record the rectangle they\nchanged with `Canvas.Damage`; the firmware skips the transition frame's flush\nand draws the damaged region once more. A page, theme or modal change calls\n`DamageFull` and repaints the screen.\n\n")
 	b.WriteString("```go\n" + codeIn(filepath.Join("examples", "tutorial", "main.go"), "repaint") + "\n```\n\n")
 	b.WriteString("On the 320x240 tutorial in rp2350sim, a button tap used to add about 650 ms\nof emulator wall time; it now adds about 50 ms, because only the button is\ndrawn and sent. A page change still repaints the screen once.\n\n")
+	return b.String()
+}
+
+func swipePage() string {
+	var b strings.Builder
+	b.WriteString(header)
+	b.WriteString(`# Swipe keyboard
+
+A QWERTY key on a 2" 320x240 panel is about 30x20 px, or 3.8x2.5 mm; a
+fingertip is roughly 10 mm across. ` + "`SwipeKeyboard`" + ` trades many small keys
+for nine large ones (about 12.7x5.8 mm), each holding three or four glyphs.
+
+Tap the centre glyph. Hold for ` + "`SwipeHoldDelay`" + ` (200 ms) and the key fills navy
+and shows the glyphs on its right, down and left edges; release towards one of
+them to enter it. A movement of ` + "`SwipeDeadZone`" + ` px separates a direction from a
+tap, and an ordinary short release always picks the centre. Shift is one-shot
+and lower case is the default.
+
+![Text swipe keyboard](img/swipe.png)
+
+` + "```go\n" + code("swipe-text") + "\n```\n\n")
+
+	b.WriteString(`## Digits and symbols
+
+` + "`SwipeNumeric`" + ` keeps the same nine keys but fills them with 0..9 and the
+punctuation used in numbers, addresses and expressions. The function row adds
+0 and ` + "`.`" + `; the other keys reach ` + "`- * / @ # % ( ) = < > ? { } [ ] ! : ; ' \" , _ ~`" + `.
+The app still owns the text.
+
+![Numeric swipe keyboard](img/swipe-numeric.png)
+
+` + "```go\n" + code("swipe-numeric") + "\n```\n\n")
+
+	b.WriteString("## Layout\n\n" + "`Flow.SwipeKeyboard`" + " places a block of height `SwipeKeyboardHeight`: three rows of big keys and a function row of shift/space/del/ret (or 0/./del/ret). `KeyArea` and `KeyRect` expose the geometry for apps that draw their own chrome.\n\n")
+	b.WriteString("Because the fan appears after a delay, the firmware must keep drawing frames while a finger is held; the [repaint loop](widgets.md#redraw) in the tutorial does this. A key damages its own rectangle on press, when the direction changes and on release, so a clipped repaint never leaves a key highlighted.\n")
 	return b.String()
 }
 

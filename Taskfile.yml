@@ -8,6 +8,7 @@ vars:
   TUTORIAL: '{{.BUILD}}/tutorial.elf'
   WIFI: '{{.BUILD}}/wifisetup.elf'
   CUSTOM: '{{.BUILD}}/custom.elf'
+  KEYS: '{{.BUILD}}/bigkeys.elf'
 
 tasks:
   default:
@@ -16,11 +17,12 @@ tasks:
       - task: build
 
   build:
-    desc: Build the tutorial, Wi-Fi setup and custom widget firmwares
+    desc: Build the tutorial, Wi-Fi setup, custom widget and big key firmwares
     cmds:
       - task: build:tutorial
       - task: build:wifi
       - task: build:custom
+      - task: build:keyboard
 
   build:tutorial:
     desc: Build the tutorial app for the Touch-LCD-2
@@ -66,6 +68,20 @@ tasks:
     cmds:
       - mkdir -p ../../{{.BUILD}}
       - '{{.TINYGO}} build -target={{.TARGET}} -o ../../{{.CUSTOM}} .'
+
+  build:keyboard:
+    desc: Build the big key keyboard experiment for the Touch-LCD-2
+    dir: examples/bigkeys
+    sources:
+      - main.go
+      - go.mod
+      - go.sum
+      - '../../*.go'
+    generates:
+      - '../../{{.KEYS}}'
+    cmds:
+      - mkdir -p ../../{{.BUILD}}
+      - '{{.TINYGO}} build -target={{.TARGET}} -o ../../{{.KEYS}} .'
 
   test:
     desc: Run the host tests, including the docs freshness check
@@ -122,6 +138,12 @@ tasks:
     cmds:
       - '{{.SIM}} -fw {{.CUSTOM}} -seconds 2 -touch-lcd2 -lcd-png {{.BUILD}}/custom.png'
 
+  run:keyboard:
+    desc: Run the big key keyboard headlessly and export the panel
+    deps: [build:keyboard]
+    cmds:
+      - '{{.SIM}} -fw {{.KEYS}} -seconds 2 -touch-lcd2 -lcd-png {{.BUILD}}/bigkeys.png'
+
   ui:
     desc: Open the emulator UI on the Touch-LCD-2 tutorial
     deps: [build:tutorial]
@@ -148,14 +170,21 @@ tasks:
     cmds:
       - 'rp2350sim-ui --board touch-lcd2 --tab lcd {{.CUSTOM}}'
 
+  ui:keyboard:
+    desc: Open the emulator UI on the big key keyboard experiment
+    deps: [build:keyboard]
+    cmds:
+      - 'rp2350sim-ui --board touch-lcd2 --tab lcd {{.KEYS}}'
+
   size:
     desc: Report flash and RAM for the example firmwares
     deps: [build]
     cmds:
-      - ls -lh {{.TUTORIAL}} {{.WIFI}} {{.CUSTOM}}
+      - ls -lh {{.TUTORIAL}} {{.WIFI}} {{.CUSTOM}} {{.KEYS}}
       - 'cd examples/tutorial && {{.TINYGO}} build -target={{.TARGET}} -size=short -o /dev/null .'
       - 'cd examples/wifisetup && {{.TINYGO}} build -target={{.TARGET}} -size=short -o /dev/null .'
       - 'cd examples/custom && {{.TINYGO}} build -target={{.TARGET}} -size=short -o /dev/null .'
+      - 'cd examples/bigkeys && {{.TINYGO}} build -target={{.TARGET}} -size=short -o /dev/null .'
 
   allocs:
     desc: List heap allocation sites in the library and the examples
@@ -166,3 +195,6 @@ tasks:
       - >-
         cd examples/custom && {{.TINYGO}} build -target={{.TARGET}}
         -print-allocs="github.com/akhenakh/rp9ux|.*custom.*" -o /dev/null .
+      - >-
+        cd examples/bigkeys && {{.TINYGO}} build -target={{.TARGET}}
+        -print-allocs="github.com/akhenakh/rp9ux|.*bigkeys.*" -o /dev/null .

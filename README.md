@@ -159,6 +159,7 @@ for {
 | `Dialog`, `Modal`, `CenteredDialog` | modals: framed, teal band, content rect |
 | `Flow` | `Row`/`Col`/`End`, `Space`, `Button`, `Checkbox`, `Radio`, `Field`, `Paragraph`, `Bar`, `ScrollBarH/V`, `Keyboard` |
 | `Keyboard`, `TextEdit` | on-screen QWERTY/numeric input and a caret buffer |
+| `SwipeKeyboard` | nine big keys with tap and right/down/left gestures |
 | `Pointer` | tap/drag edges, press point, `DownIn` for pressed states |
 | `Metrics`, `Font.Scaled`, `AutoScale` | 1x..3x sizing from 2" to 7" |
 | `Theme` | light, dark and 1-bit role tables, swappable at runtime |
@@ -176,6 +177,7 @@ source.
 | page | contents |
 |---|---|
 | [Widgets](docs/widgets.md) | buttons, choices, fields, gauges, scroll bars, lists |
+| [Swipe keyboard](docs/swipe.md) | big keys, taps and directional releases |
 | [Custom widget](docs/custom.md) | drawing an interactive control by hand |
 | [Keyboard](docs/keyboard.md) | the on-screen keyboard and text editing |
 | [Dialogs](docs/dialogs.md) | message boxes and fullscreen modals |
@@ -200,6 +202,18 @@ these pages, and the same firmware runs on the Waveshare RP2350-Touch-LCD-2.
 ```sh
 task run                     # headless, exports build/tutorial.png
 task ui                      # desktop UI on the touch-lcd2 board
+```
+
+### Big-key keyboard — `examples/bigkeys`
+
+`SwipeKeyboard` on the Touch-LCD-2: nine large keys replace the dense QWERTY.
+A tap enters the centre glyph; hold a key and release right, down or left for
+the glyph on that edge. `SwipeNumeric` uses the same interaction for digits and
+punctuation.
+
+```sh
+task run:keyboard         # headless, exports build/bigkeys.png
+task ui:keyboard          # desktop UI on the touch-lcd2 board
 ```
 
 ### Custom widget — `examples/custom`

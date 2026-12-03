@@ -15,6 +15,7 @@ from the library.
 ## Pages
 
 - [Widgets](widgets.md) — buttons, choices, fields, gauges, scroll bars, lists
+- [Swipe keyboard](swipe.md) — big keys, taps and directional releases
 - [Custom widget](custom.md) — drawing an interactive control by hand
 - [Keyboard and text](keyboard.md) — the on-screen keyboard and `TextEdit`
 - [Dialogs](dialogs.md) — message boxes and fullscreen modals

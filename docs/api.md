@@ -26,6 +26,8 @@ or a large panel, and a Flow places widgets without allocating.
 
 - `BandRows` — BandRows is how many rows Flush converts per SPI window. Two rows keep the
 - `MaxScale` — MaxScale is the largest Options.Scale InitWith accepts.
+- `SwipeDeadZone` — SwipeDeadZone is the movement needed before a held finger picks a direction.
+- `SwipeHoldDelay` — SwipeHoldDelay is how long a key must be held before its letter fan appears.
 - `GlyphCheck`, `GlyphMixed`, `GlyphMod`, `GlyphSubmenu`, `GlyphPopup`, `GlyphArrowUp`, `GlyphArrowRight`, `GlyphArrowDown`, `GlyphArrowLeft`, `GlyphRadio`, `GlyphThumbGrip` — The chrome glyphs come from 9/UX glyphs.txt. K is the foreground and W the
 - `IconMark`, `IconAlertStop`, `IconAlertNote`, `IconAlertCaution` — Icons. The mark is the 9/UX system logo; the alerts are what a modal needs.
 - `FontSmall`, `FontBody`, `FontSystem`, `FontMono`, `FontTitle` — The shipped faces. The body face is the plain 5x7; the system face is the
@@ -482,6 +484,21 @@ SetTheme swaps the palette and role assignments and repaints everything on
 the next flush.
 
 ```go
+func (*Canvas) SwipeKeyboard(r Rect, p *Pointer, k *SwipeKeyboard, now uint32) KeyEvent
+```
+
+SwipeKeyboard paints a big-key keyboard inside r and returns the key pressed
+on this frame, if any. It draws through clipped repaints so a finger over a
+key still registers the previous frame's hit rectangles.
+
+```go
+func (*Canvas) SwipeKeyboardHeight(mode SwipeMode) int16
+```
+
+SwipeKeyboardHeight returns the height the keyboard needs at the canvas
+scale: three rows of big keys, a gap, and the function row.
+
+```go
 func (*Canvas) TakeDamage() (Rect, bool)
 ```
 
@@ -711,6 +728,13 @@ func (*Flow) Space(n int16)
 Space advances the cursor by n pixels without drawing.
 
 ```go
+func (*Flow) SwipeKeyboard(k *SwipeKeyboard, now uint32) KeyEvent
+```
+
+SwipeKeyboard places a SwipeKeyboard at the flow cursor. Pass the frame's
+millisecond clock so a held key can reveal its direction glyphs.
+
+```go
 func (*Flow) Width() int16
 ```
 
@@ -925,6 +949,32 @@ func (*Sprite) At(x, y int16) (Color, bool)
 ```
 
 At returns the colour at (x, y) and whether the pixel is opaque.
+
+### type SwipeKeyboard
+
+SwipeKeyboard is the state of a big-key keyboard: its mode, one-shot shift
+and the transient press. The app owns the text, as with Keyboard.
+
+A tap enters the centre glyph of a key. Holding a key for SwipeHoldDelay
+reveals the glyphs on its right, down and left edges; releasing towards one
+enters that glyph instead. This trades more keys for much bigger touch
+targets on a small panel.
+
+```go
+func (*SwipeKeyboard) KeyArea(r Rect) Rect
+```
+
+KeyArea returns the rectangle of the nine big keys inside r.
+
+```go
+func (*SwipeKeyboard) KeyRect(r Rect, i int) Rect
+```
+
+KeyRect returns the rectangle of key i, laid out in three columns.
+
+### type SwipeMode
+
+SwipeMode selects which key clusters a SwipeKeyboard draws.
 
 ### type TextEdit
 

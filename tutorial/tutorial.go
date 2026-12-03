@@ -34,6 +34,8 @@ const (
 	PageIcons
 	PageDialogs
 	PageScaling
+	PageSwipeText
+	PageSwipeNumeric
 	NumPages
 )
 
@@ -81,6 +83,11 @@ type App struct {
 	Centered   bool
 	Fullscreen bool
 
+	// Swipe keyboard pages: the text being edited and its keyboard state.
+	SwipeText rp9ux.TextEdit
+	SwipeNum  rp9ux.TextEdit
+	SwipeKB   rp9ux.SwipeKeyboard
+
 	themeApplied int
 	content      rp9ux.Rect
 	modalOK      rp9ux.Rect
@@ -108,6 +115,8 @@ func Init(a *App, c *rp9ux.Canvas) {
 		CheckOn:      true,
 		Radio:        1,
 		Text:         rp9ux.TextEdit{Text: "glenda", Caret: 6, Limit: 24},
+		SwipeText:    rp9ux.TextEdit{Text: "", Caret: 0, Limit: 24},
+		SwipeNum:     rp9ux.TextEdit{Text: "42", Caret: 2, Limit: 24},
 		ScrollA:      0.3,
 		ScrollB:      0.3,
 		ScrollC:      0.3,
@@ -228,6 +237,10 @@ func (a *App) Frame(now uint32) {
 		a.pageDialogs()
 	case PageScaling:
 		a.pageScaling()
+	case PageSwipeText:
+		a.pageSwipeText(now)
+	case PageSwipeNumeric:
+		a.pageSwipeNumeric(now)
 	}
 }
 
@@ -732,4 +745,46 @@ func (a *App) pageScaling() {
 	l.ButtonState("OK", rp9ux.ButtonDefault)
 	l.End()
 	//doc:end scaling
+}
+
+// pageSwipeText shows the big-key text keyboard: nine letter keys and a
+// function row, with a lower-case tap and upper-case one-shot shift.
+func (a *App) pageSwipeText(now uint32) {
+	c := a.C
+	l := c.Flow(a.body(), &a.Ptr)
+
+	//doc:begin swipe-text
+	// SwipeKeyboard trades a dense QWERTY for nine large keys. A tap enters
+	// the centre glyph; hold a key and release towards the right, down or
+	// left edge for the small glyph drawn there. Shift is one-shot.
+	a.SwipeKB.Mode = rp9ux.SwipeText
+	l.Field(a.SwipeText.Text, rp9ux.FieldOpts{Focused: true, Sel0: -1, Caret: -1})
+	field := l.Last()
+	key := l.SwipeKeyboard(&a.SwipeKB, now)
+	if key.Kind != rp9ux.KeyNone {
+		a.SwipeText.Apply(key)
+		c.Damage(field) // the field changed after it was drawn
+	}
+	//doc:end swipe-text
+}
+
+// pageSwipeNumeric shows the same interaction with digits and symbols, plus
+// 0 and a decimal point in the function row.
+func (a *App) pageSwipeNumeric(now uint32) {
+	c := a.C
+	l := c.Flow(a.body(), &a.Ptr)
+
+	//doc:begin swipe-numeric
+	// SwipeNumeric keeps the nine big keys but fills them with digits and
+	// the symbols used in numbers, addresses and expressions. The app owns
+	// the text; the keyboard only reports KeyEvent values.
+	a.SwipeKB.Mode = rp9ux.SwipeNumeric
+	l.Field(a.SwipeNum.Text, rp9ux.FieldOpts{Focused: true, Sel0: -1, Caret: -1})
+	field := l.Last()
+	key := l.SwipeKeyboard(&a.SwipeKB, now)
+	if key.Kind != rp9ux.KeyNone {
+		a.SwipeNum.Apply(key)
+		c.Damage(field)
+	}
+	//doc:end swipe-numeric
 }

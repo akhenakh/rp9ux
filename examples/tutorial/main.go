@@ -101,6 +101,12 @@ func main() {
 
 		rx, ry, pressed := touchRead()
 		x, y := ry, 240-rx
+		if pressed {
+			// A held key needs frames too: the swipe keyboard reveals its
+			// direction glyphs after the hold delay, even if the finger is
+			// still.
+			needFrame = true
+		}
 		if pressed != lastDown || (pressed && (x != lastX || y != lastY)) {
 			app.Touch(x, y, pressed)
 			lastDown, lastX, lastY = pressed, x, y
