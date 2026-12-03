@@ -72,7 +72,11 @@ func (a *app) Touch(x, y int16, down bool) { a.Ptr.Update(x, y, down) }
 func (a *app) Frame(now uint32) {
 	c := a.C
 	c.Screen()
-	content := c.Header("big keys", "tap / swipe")
+	status := "Q up = 123"
+	if a.KB.Mode == rp9ux.SwipeNumeric {
+		status = "1 up = letters"
+	}
+	content := c.Header("big keys", status)
 	l := c.Flow(content.Inset(c.M.DialogMargin), &a.Ptr)
 	l.Caption("Type here")
 	l.Field(a.Text.Text, rp9ux.FieldOpts{Focused: true, Sel0: -1, Caret: -1})

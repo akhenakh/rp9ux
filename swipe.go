@@ -22,6 +22,7 @@ const (
 	swipeRight
 	swipeDown
 	swipeLeft
+	swipeUp
 )
 
 // swipeTextKeys cover a..z, ',' and '.' in nine clusters. The first glyph is
@@ -41,8 +42,9 @@ var swipeNumberKeys = [...]string{
 //
 // A tap enters the centre glyph of a key. Holding a key for SwipeHoldDelay
 // reveals the glyphs on its right, down and left edges; releasing towards one
-// enters that glyph instead. This trades more keys for much bigger touch
-// targets on a small panel.
+// enters that glyph instead. Holding the first key and releasing up flips
+// between SwipeText and SwipeNumeric. This trades more keys for much bigger
+// touch targets on a small panel.
 type SwipeKeyboard struct {
 	Mode  SwipeMode
 	Shift bool
@@ -128,6 +130,9 @@ func (k *SwipeKeyboard) direction(x, y int16) int {
 	if dy < SwipeDeadZone {
 		return swipeTap
 	}
+	if y < k.pressY {
+		return swipeUp
+	}
 	return swipeDown
 }
 
@@ -190,7 +195,18 @@ func (c *Canvas) SwipeKeyboard(r Rect, p *Pointer, k *SwipeKeyboard, now uint32)
 		if k.held {
 			dir = k.dir
 		}
-		if dir < len(labels[k.key]) {
+		switch {
+		case dir == swipeUp && k.key == 0:
+			// The first key doubles as the mode switch: up on Q/1
+			// flips between letters and digits.
+			if k.Mode == SwipeNumeric {
+				k.Mode = SwipeText
+			} else {
+				k.Mode = SwipeNumeric
+			}
+			k.Shift = false
+			c.DamageFull() // every key and the function row change
+		case dir < len(labels[k.key]):
 			ev = KeyEvent{Kind: KeyRune, R: swipeGlyph(rune(labels[k.key][dir]), k.Shift)}
 			if k.Shift {
 				k.Shift = false
@@ -213,10 +229,11 @@ func (c *Canvas) SwipeKeyboard(r Rect, p *Pointer, k *SwipeKeyboard, now uint32)
 			fg = c.Role(RoleSelectText)
 		}
 		c.RoundRect(kr.X, kr.Y, kr.W, kr.H, 3*c.Scale, fill, c.Role(RoleLine))
+		first := i == 0
 		if active && k.held {
-			k.drawFan(c, kr, g, k.dir, fg)
+			k.drawFan(c, kr, g, k.dir, fg, first)
 		} else {
-			k.drawFan(c, kr, g, -1, fg)
+			k.drawFan(c, kr, g, -1, fg, first)
 		}
 	}
 	if ev2 := c.swipeFunctions(r, p, k); ev2.Kind != KeyNone {
@@ -228,11 +245,29 @@ func (c *Canvas) SwipeKeyboard(r Rect, p *Pointer, k *SwipeKeyboard, now uint32)
 // drawFan shows where each glyph lives, at rest and while held. The centre is
 // the tap glyph; the small glyphs sit on the edge you release towards, with an
 // arrow so the gesture is learnable before the first long press.
-func (k *SwipeKeyboard) drawFan(c *Canvas, kr Rect, g string, dir int, fg Color) {
+func (k *SwipeKeyboard) drawFan(c *Canvas, kr Rect, g string, dir int, fg Color, first bool) {
 	u := c.Scale
 	cx, cy := kr.X+kr.W/2, kr.Y+kr.H/2
 	ch := swipeGlyph(rune(g[0]), k.Shift)
 	c.DrawText(c.Body, cx-c.Body.Advance/2, cy-c.Body.Height/2, string(ch), fg)
+
+	if first {
+		// The first key is also the mode switch: up on Q/1 flips the
+		// keyboard. The label names what the gesture reaches.
+		label := "123"
+		if k.Mode == SwipeNumeric {
+			label = "abc"
+		}
+		col := c.Role(RoleMuted)
+		if dir == swipeUp {
+			col = c.Role(RoleFocus)
+		} else if dir >= 0 {
+			col = c.Role(RoleSecondary)
+		}
+		tw := c.TextWidth(c.Small, label)
+		c.DrawSpriteMap(GlyphArrowUp, cx-tw/2-11*u, kr.Y+2*u, col, NoColor)
+		c.DrawText(c.Small, cx-tw/2, kr.Y+2*u, label, col)
+	}
 
 	edges := [...]struct {
 		x, y, ax, ay int16

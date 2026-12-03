@@ -88,9 +88,10 @@ type App struct {
 	SwipeNum  rp9ux.TextEdit
 	SwipeKB   rp9ux.SwipeKeyboard
 
-	themeApplied int
-	content      rp9ux.Rect
-	modalOK      rp9ux.Rect
+	themeApplied  int
+	swipeModePage Page
+	content       rp9ux.Rect
+	modalOK       rp9ux.Rect
 
 	// The header string is cached because building it every frame would
 	// allocate; it changes only when the page or the theme does. It points
@@ -111,19 +112,20 @@ func New(c *rp9ux.Canvas) *App {
 // Init sets up a caller-owned App, so firmware can keep it static.
 func Init(a *App, c *rp9ux.Canvas) {
 	*a = App{
-		C:            c,
-		CheckOn:      true,
-		Radio:        1,
-		Text:         rp9ux.TextEdit{Text: "glenda", Caret: 6, Limit: 24},
-		SwipeText:    rp9ux.TextEdit{Text: "", Caret: 0, Limit: 24},
-		SwipeNum:     rp9ux.TextEdit{Text: "42", Caret: 2, Limit: 24},
-		ScrollA:      0.3,
-		ScrollB:      0.3,
-		ScrollC:      0.3,
-		ScrollV:      0.25,
-		themeApplied: 0,
-		statusPage:   -1,
-		statusTheme:  -1,
+		C:             c,
+		CheckOn:       true,
+		Radio:         1,
+		Text:          rp9ux.TextEdit{Text: "glenda", Caret: 6, Limit: 24},
+		SwipeText:     rp9ux.TextEdit{Text: "", Caret: 0, Limit: 24},
+		SwipeNum:      rp9ux.TextEdit{Text: "42", Caret: 2, Limit: 24},
+		ScrollA:       0.3,
+		ScrollB:       0.3,
+		ScrollC:       0.3,
+		ScrollV:       0.25,
+		themeApplied:  0,
+		swipeModePage: -1,
+		statusPage:    -1,
+		statusTheme:   -1,
 	}
 }
 
@@ -217,6 +219,18 @@ func (a *App) Frame(now uint32) {
 	footer := a.footerHeight()
 	a.content.H -= footer
 	a.drawFooter()
+
+	// Each swipe page starts in its own mode, but a long-press up on the
+	// first key can still flip the keyboard while the page is up.
+	if a.swipeModePage != a.Page {
+		switch a.Page {
+		case PageSwipeText:
+			a.SwipeKB.Mode = rp9ux.SwipeText
+		case PageSwipeNumeric:
+			a.SwipeKB.Mode = rp9ux.SwipeNumeric
+		}
+		a.swipeModePage = a.Page
+	}
 
 	switch a.Page {
 	case PageButtons:
@@ -756,8 +770,8 @@ func (a *App) pageSwipeText(now uint32) {
 	//doc:begin swipe-text
 	// SwipeKeyboard trades a dense QWERTY for nine large keys. A tap enters
 	// the centre glyph; hold a key and release towards the right, down or
-	// left edge for the small glyph drawn there. Shift is one-shot.
-	a.SwipeKB.Mode = rp9ux.SwipeText
+	// left edge for the small glyph drawn there. Up on the first key flips
+	// between letters and digits; shift is one-shot.
 	l.Field(a.SwipeText.Text, rp9ux.FieldOpts{Focused: true, Sel0: -1, Caret: -1})
 	field := l.Last()
 	key := l.SwipeKeyboard(&a.SwipeKB, now)
@@ -778,7 +792,6 @@ func (a *App) pageSwipeNumeric(now uint32) {
 	// SwipeNumeric keeps the nine big keys but fills them with digits and
 	// the symbols used in numbers, addresses and expressions. The app owns
 	// the text; the keyboard only reports KeyEvent values.
-	a.SwipeKB.Mode = rp9ux.SwipeNumeric
 	l.Field(a.SwipeNum.Text, rp9ux.FieldOpts{Focused: true, Sel0: -1, Caret: -1})
 	field := l.Last()
 	key := l.SwipeKeyboard(&a.SwipeKB, now)

@@ -208,7 +208,8 @@ task ui                      # desktop UI on the touch-lcd2 board
 
 `SwipeKeyboard` on the Touch-LCD-2: nine large keys replace the dense QWERTY.
 A tap enters the centre glyph; hold a key and release right, down or left for
-the glyph on that edge. `SwipeNumeric` uses the same interaction for digits and
+the glyph on that edge. Hold the first key and release up to flip between
+letters and digits; `SwipeNumeric` uses the same interaction for digits and
 punctuation.
 
 ```sh

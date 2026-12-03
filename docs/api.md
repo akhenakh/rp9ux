@@ -957,8 +957,9 @@ and the transient press. The app owns the text, as with Keyboard.
 
 A tap enters the centre glyph of a key. Holding a key for SwipeHoldDelay
 reveals the glyphs on its right, down and left edges; releasing towards one
-enters that glyph instead. This trades more keys for much bigger touch
-targets on a small panel.
+enters that glyph instead. Holding the first key and releasing up flips
+between SwipeText and SwipeNumeric. This trades more keys for much bigger
+touch targets on a small panel.
 
 ```go
 func (*SwipeKeyboard) KeyArea(r Rect) Rect

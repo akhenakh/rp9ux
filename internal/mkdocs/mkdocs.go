@@ -518,6 +518,11 @@ them to enter it. A movement of ` + "`SwipeDeadZone`" + ` px separates a directi
 tap, and an ordinary short release always picks the centre. Shift is one-shot
 and lower case is the default.
 
+The first key doubles as the mode switch: hold it and release upwards. It is
+labelled ` + "`123`" + ` in text mode and ` + "`abc`" + ` in numeric mode, so the gesture is
+visible without a mode key. The tutorial pins a starting mode per page, but the
+gesture still flips it while that page is up.
+
 ![Text swipe keyboard](img/swipe.png)
 
 ` + "```go\n" + code("swipe-text") + "\n```\n\n")
@@ -527,7 +532,7 @@ and lower case is the default.
 ` + "`SwipeNumeric`" + ` keeps the same nine keys but fills them with 0..9 and the
 punctuation used in numbers, addresses and expressions. The function row adds
 0 and ` + "`.`" + `; the other keys reach ` + "`- * / @ # % ( ) = < > ? { } [ ] ! : ; ' \" , _ ~`" + `.
-The app still owns the text.
+Up on the first key returns to letters. The app still owns the text.
 
 ![Numeric swipe keyboard](img/swipe-numeric.png)
 

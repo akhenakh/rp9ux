@@ -84,6 +84,45 @@ func TestSwipeNumericDirections(t *testing.T) {
 	}
 }
 
+func holdUp(c *Canvas, k *SwipeKeyboard, p *Pointer, x, y int16, now uint32) KeyEvent {
+	p.Update(x, y, true)
+	c.SwipeKeyboard(swipeArea(c), p, k, now)
+	c.SwipeKeyboard(swipeArea(c), p, k, now+250)
+	p.Update(x, y-20, true)
+	c.SwipeKeyboard(swipeArea(c), p, k, now+260)
+	p.Update(x, y-20, false)
+	return c.SwipeKeyboard(swipeArea(c), p, k, now+270)
+}
+
+func TestSwipeFirstKeySwitchesModes(t *testing.T) {
+	c := New(320, 240)
+	var k SwipeKeyboard
+	var p Pointer
+	c.SwipeKeyboard(swipeArea(c), &p, &k, 0)
+
+	x, y := swipeKeyPoint(c, &k, 0)
+	if ev := holdUp(c, &k, &p, x, y, 1000); ev != (KeyEvent{}) {
+		t.Fatalf("mode switch returned %+v, want no key", ev)
+	}
+	if k.Mode != SwipeNumeric {
+		t.Fatalf("mode = %d, want numeric", k.Mode)
+	}
+	if ev := tapSwipe(c, &k, &p, x, y); ev != (KeyEvent{Kind: KeyRune, R: '1'}) {
+		t.Fatalf("numeric tap = %+v, want 1", ev)
+	}
+
+	if ev := holdUp(c, &k, &p, x, y, 2000); ev != (KeyEvent{}) {
+		t.Fatalf("switch back returned %+v, want no key", ev)
+	}
+	if k.Mode != SwipeText {
+		t.Fatalf("mode = %d, want text", k.Mode)
+	}
+	// The key point is unchanged by the mode; the first text key is Q.
+	if ev := tapSwipe(c, &k, &p, x, y); ev != (KeyEvent{Kind: KeyRune, R: 'q'}) {
+		t.Fatalf("text tap = %+v, want q", ev)
+	}
+}
+
 func TestSwipeHeldKeyIsClearedOnRelease(t *testing.T) {
 	c := New(320, 240)
 	var k SwipeKeyboard
