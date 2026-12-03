@@ -20,18 +20,14 @@ gesture still flips it while that page is up.
 ![Text swipe keyboard](img/swipe.png)
 
 ```go
-// SwipeKeyboard trades a dense QWERTY for nine large keys. A tap enters
-// the centre glyph; hold a key and release towards the right, down or
-// left edge for the small glyph drawn there. Up on the first key flips
-// between letters and digits; shift is one-shot.
-l.Field(a.SwipeText.Text, rp9ux.FieldOpts{Focused: true, Sel0: -1, Caret: -1})
-field := l.Last()
-key := l.SwipeKeyboard(&a.SwipeKB, now)
-if key.Kind != rp9ux.KeyNone {
-	a.SwipeText.Apply(key)
-	c.Damage(field) // the field changed after it was drawn
-}
+// SwipeInput is the whole reusable control: a focused field plus the
+// nine big keys. A tap enters the centre glyph; hold a key and release
+// right, down or left for the small glyph there. Up on the first key
+// flips between letters and digits; shift is one-shot.
+l.SwipeInput(&a.SwipeText, &a.SwipeKB, now)
 ```
+
+`SwipeInput` is the reusable field + keyboard pair; use `Field` and `SwipeKeyboard` directly when the field needs a blinking caret or its own `FieldOpts`.
 
 ## Digits and symbols
 
@@ -44,15 +40,9 @@ Up on the first key returns to letters. The app still owns the text.
 
 ```go
 // SwipeNumeric keeps the nine big keys but fills them with digits and
-// the symbols used in numbers, addresses and expressions. The app owns
-// the text; the keyboard only reports KeyEvent values.
-l.Field(a.SwipeNum.Text, rp9ux.FieldOpts{Focused: true, Sel0: -1, Caret: -1})
-field := l.Last()
-key := l.SwipeKeyboard(&a.SwipeKB, now)
-if key.Kind != rp9ux.KeyNone {
-	a.SwipeNum.Apply(key)
-	c.Damage(field)
-}
+// the symbols used in numbers, addresses and expressions. SwipeInput
+// applies the KeyEvent to the app's text and damages the field.
+l.SwipeInput(&a.SwipeNum, &a.SwipeKB, now)
 ```
 
 ## Layout

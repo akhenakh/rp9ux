@@ -655,6 +655,18 @@ Keyboard places the on-screen keyboard and returns the key pressed on this
 frame. The keyboard is the only text input on a touch-only device.
 
 ```go
+func (*Flow) KeyboardInput(text *TextEdit, kb *Keyboard) bool
+```
+
+KeyboardInput places a focused text field and the shipped Keyboard, applies
+the key event to text and reports whether the text changed. The app keeps
+the buffer and the keyboard state; this is the reusable assembly shown in
+the tutorial and the examples.
+
+Use Field and Keyboard directly when the field needs a blinking caret, a
+secret mask or its own FieldOpts.
+
+```go
 func (*Flow) Label(s string) Rect
 ```
 
@@ -726,6 +738,14 @@ func (*Flow) Space(n int16)
 ```
 
 Space advances the cursor by n pixels without drawing.
+
+```go
+func (*Flow) SwipeInput(text *TextEdit, kb *SwipeKeyboard, now uint32) bool
+```
+
+SwipeInput is KeyboardInput with the big-key SwipeKeyboard: one focused
+field, the nine keys and their function row. Holding the first key and
+releasing up flips between letters and digits inside SwipeKeyboard.
 
 ```go
 func (*Flow) SwipeKeyboard(k *SwipeKeyboard, now uint32) KeyEvent

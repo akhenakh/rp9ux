@@ -768,17 +768,11 @@ func (a *App) pageSwipeText(now uint32) {
 	l := c.Flow(a.body(), &a.Ptr)
 
 	//doc:begin swipe-text
-	// SwipeKeyboard trades a dense QWERTY for nine large keys. A tap enters
-	// the centre glyph; hold a key and release towards the right, down or
-	// left edge for the small glyph drawn there. Up on the first key flips
-	// between letters and digits; shift is one-shot.
-	l.Field(a.SwipeText.Text, rp9ux.FieldOpts{Focused: true, Sel0: -1, Caret: -1})
-	field := l.Last()
-	key := l.SwipeKeyboard(&a.SwipeKB, now)
-	if key.Kind != rp9ux.KeyNone {
-		a.SwipeText.Apply(key)
-		c.Damage(field) // the field changed after it was drawn
-	}
+	// SwipeInput is the whole reusable control: a focused field plus the
+	// nine big keys. A tap enters the centre glyph; hold a key and release
+	// right, down or left for the small glyph there. Up on the first key
+	// flips between letters and digits; shift is one-shot.
+	l.SwipeInput(&a.SwipeText, &a.SwipeKB, now)
 	//doc:end swipe-text
 }
 
@@ -790,14 +784,8 @@ func (a *App) pageSwipeNumeric(now uint32) {
 
 	//doc:begin swipe-numeric
 	// SwipeNumeric keeps the nine big keys but fills them with digits and
-	// the symbols used in numbers, addresses and expressions. The app owns
-	// the text; the keyboard only reports KeyEvent values.
-	l.Field(a.SwipeNum.Text, rp9ux.FieldOpts{Focused: true, Sel0: -1, Caret: -1})
-	field := l.Last()
-	key := l.SwipeKeyboard(&a.SwipeKB, now)
-	if key.Kind != rp9ux.KeyNone {
-		a.SwipeNum.Apply(key)
-		c.Damage(field)
-	}
+	// the symbols used in numbers, addresses and expressions. SwipeInput
+	// applies the KeyEvent to the app's text and damages the field.
+	l.SwipeInput(&a.SwipeNum, &a.SwipeKB, now)
 	//doc:end swipe-numeric
 }

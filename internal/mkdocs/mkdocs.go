@@ -527,6 +527,8 @@ gesture still flips it while that page is up.
 
 ` + "```go\n" + code("swipe-text") + "\n```\n\n")
 
+	b.WriteString("`SwipeInput` is the reusable field + keyboard pair; use `Field` and `SwipeKeyboard` directly when the field needs a blinking caret or its own `FieldOpts`.\n\n")
+
 	b.WriteString(`## Digits and symbols
 
 ` + "`SwipeNumeric`" + ` keeps the same nine keys but fills them with 0..9 and the
@@ -591,6 +593,9 @@ app owns the text.
 ![The keyboard](img/keyboard.png)
 
 ` + "```go\n" + code("keyboard") + "\n```\n\n")
+
+	b.WriteString("When the field does not need a blinking caret, `KeyboardInput` is the whole reusable control and reports whether the text changed:\n\n")
+	b.WriteString("```go\nif l.KeyboardInput(&app.Text, &app.KB) {\n\t// app.Text changed this frame\n}\n```\n\n")
 
 	b.WriteString("## Symbols and numbers\n\nThe same widget, switched with the `?123` key or by setting `Mode`.\n\n")
 	b.WriteString("![Symbols](img/keyboard-symbols.png)\n\n")

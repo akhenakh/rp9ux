@@ -79,12 +79,7 @@ func (a *app) Frame(now uint32) {
 	content := c.Header("big keys", status)
 	l := c.Flow(content.Inset(c.M.DialogMargin), &a.Ptr)
 	l.Caption("Type here")
-	l.Field(a.Text.Text, rp9ux.FieldOpts{Focused: true, Sel0: -1, Caret: -1})
-	field := l.Last()
-	if ev := l.SwipeKeyboard(&a.KB, now); ev.Kind != rp9ux.KeyNone {
-		a.Text.Apply(ev)
-		c.Damage(field) // the field changed after it was drawn
-	}
+	l.SwipeInput(&a.Text, &a.KB, now)
 }
 
 // Static buffers: the UI allocates nothing on the heap.

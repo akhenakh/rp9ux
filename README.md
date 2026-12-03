@@ -160,6 +160,7 @@ for {
 | `Flow` | `Row`/`Col`/`End`, `Space`, `Button`, `Checkbox`, `Radio`, `Field`, `Paragraph`, `Bar`, `ScrollBarH/V`, `Keyboard` |
 | `Keyboard`, `TextEdit` | on-screen QWERTY/numeric input and a caret buffer |
 | `SwipeKeyboard` | nine big keys with tap and right/down/left gestures |
+| `KeyboardInput`, `SwipeInput` | a focused field and its keyboard in one widget call |
 | `Pointer` | tap/drag edges, press point, `DownIn` for pressed states |
 | `Metrics`, `Font.Scaled`, `AutoScale` | 1x..3x sizing from 2" to 7" |
 | `Theme` | light, dark and 1-bit role tables, swappable at runtime |

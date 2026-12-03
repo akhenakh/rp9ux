@@ -28,6 +28,14 @@ if key.Kind != rp9ux.KeyNone {
 }
 ```
 
+When the field does not need a blinking caret, `KeyboardInput` is the whole reusable control and reports whether the text changed:
+
+```go
+if l.KeyboardInput(&app.Text, &app.KB) {
+	// app.Text changed this frame
+}
+```
+
 ## Symbols and numbers
 
 The same widget, switched with the `?123` key or by setting `Mode`.
