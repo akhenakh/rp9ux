@@ -216,26 +216,19 @@ func (c *Canvas) ListView(r Rect, rows []ListRow, selected, first int, active bo
 		}
 		tx := r.X + m.ListPad
 		if row.Icon != nil {
-			iconY := yy + (rh-m.IconSize)/2
-			for gy := int16(0); gy < row.Icon.H; gy++ {
-				for gx := int16(0); gx < row.Icon.W; gx++ {
-					col, ok := row.Icon.At(gx, gy)
-					if ok {
-						c.Set(tx+gx, iconY+gy, col)
-					}
-				}
-			}
+			c.DrawSprite(row.Icon, tx, yy+(rh-m.IconSize)/2)
 			tx += m.IconSize + m.ListPad
 		}
 		ty := yy + (rh-c.Body.Height)/2
 		detailW := int16(0)
 		if row.Detail != "" {
-			detailW = c.TextWidth(c.Body, row.Detail) + m.ListPad
+			dw := c.TextWidth(c.Body, row.Detail)
+			detailW = dw + m.ListPad
 			dfg := c.Role(RoleSecondary)
 			if on {
 				dfg = fg
 			}
-			c.DrawText(c.Body, r.Right()-m.ListPad-c.TextWidth(c.Body, row.Detail), ty, row.Detail, dfg)
+			c.DrawText(c.Body, r.Right()-m.ListPad-dw, ty, row.Detail, dfg)
 		}
 		c.DrawTextClipped(c.Body, tx, ty, row.Text, r.Right()-tx-detailW-m.ListPad, fg)
 	}
@@ -288,7 +281,7 @@ func (c *Canvas) ScrollBar(x, y, length int16, vertical bool, pos float32, activ
 		if !vertical {
 			a1, a2 = GlyphArrowLeft, GlyphArrowRight
 		}
-		for i, g := range []*Sprite{a1, a2} {
+		for i, g := range [2]*Sprite{a1, a2} {
 			bx, by := x, y
 			if vertical {
 				if i == 1 {
@@ -311,7 +304,7 @@ func (c *Canvas) ScrollBar(x, y, length int16, vertical bool, pos float32, activ
 	if !vertical {
 		a1, a2 = GlyphArrowLeft, GlyphArrowRight
 	}
-	for i, g := range []*Sprite{a1, a2} {
+	for i, g := range [2]*Sprite{a1, a2} {
 		var bx, by int16
 		if vertical {
 			bx = x

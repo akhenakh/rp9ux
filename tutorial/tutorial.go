@@ -16,6 +16,8 @@
 package tutorial
 
 import (
+	"unsafe"
+
 	"github.com/akhenakh/rp9ux"
 )
 
@@ -84,8 +86,10 @@ type App struct {
 	modalOK      rp9ux.Rect
 
 	// The header string is cached because building it every frame would
-	// allocate; it changes only when the page or the theme does.
+	// allocate; it changes only when the page or the theme does. It points
+	// into statusBuf, so the page change allocates nothing either.
 	status      string
+	statusBuf   [32]byte
 	statusPage  Page
 	statusTheme int
 }
@@ -125,19 +129,47 @@ func (a *App) theme() *rp9ux.Theme {
 }
 
 // statusText is the header's right hand side, cached so a redraw does not
-// build a new string.
+// build a new string. It is formatted into a fixed buffer, so a page or theme
+// change allocates nothing.
 func (a *App) statusText() string {
 	if a.statusPage != a.Page || a.statusTheme != a.ThemeIdx || a.status == "" {
 		a.statusPage = a.Page
 		a.statusTheme = a.ThemeIdx
-		scale := rp9ux.Itoa(int(a.C.Scale)) + "x"
+		var tmp [32]byte
+		n := 0
+		n += copy(tmp[n:], ThemeName(a.ThemeIdx))
+		n += copy(tmp[n:], " · ")
+		n = putInt(tmp[:], n, int(a.Page)+1)
+		tmp[n] = '/'
+		n++
+		n = putInt(tmp[:], n, int(NumPages))
+		n += copy(tmp[n:], " · ")
+		n = putInt(tmp[:], n, int(a.C.Scale))
+		tmp[n] = 'x'
+		n++
 		if a.C.Bold {
-			scale += " bold"
+			n += copy(tmp[n:], " bold")
 		}
-		a.status = ThemeName(a.ThemeIdx) + " · " + rp9ux.Itoa(int(a.Page)+1) + "/" +
-			rp9ux.Itoa(int(NumPages)) + " · " + scale
+		copy(a.statusBuf[:], tmp[:n])
+		a.status = unsafe.String(unsafe.SliceData(a.statusBuf[:]), n)
 	}
 	return a.status
+}
+
+// putInt writes a decimal at buf[n:] without building a string.
+func putInt(buf []byte, n, v int) int {
+	if v == 0 {
+		buf[n] = '0'
+		return n + 1
+	}
+	var digits [12]byte
+	i := len(digits)
+	for v > 0 {
+		i--
+		digits[i] = byte('0' + v%10)
+		v /= 10
+	}
+	return n + copy(buf[n:], digits[i:])
 }
 
 // Frame paints one complete frame.

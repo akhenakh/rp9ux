@@ -30,13 +30,15 @@ framebuffer that flushes only what changed.
 - **Caller-owned buffers.** `Canvas.Init` takes static arrays, so firmware
   allocates nothing: no framebuffer on the heap, no font objects, no decoded
   icons.
-- **Static assets.** The font is one string constant decoded once into a 760
-  byte table; icons and glyphs are read from their art strings in flash.
+- **Static assets.** The font is one 760 byte glyph table in flash, spelled
+  out rather than decoded at boot; icons and glyphs are string art read in
+  place.
 - **A two-row flush band** (1,280 bytes at 320 wide), converted to RGB565 only
   for the dirty rectangle.
-- **No allocations per frame.** Text, layout, hit-testing and flushing are
-  allocation-free; a redraw costs a walk over the widgets. `tinygo build
-  -print-allocs` shows only user actions (typing, a page change).
+- **No allocations in the UI path.** Text, layout, hit-testing, flushing and
+  editing are allocation-free: `TextEdit` edits an inline 64 byte buffer and
+  the tutorial formats its status line into fixed storage. `tinygo build
+  -print-allocs` reports nothing for the library or the tutorial.
 
 | panel | framebuffer | band | UI total (approx.) |
 |---|---|---|---|
@@ -97,7 +99,7 @@ app.Text.Apply(key)
 - no closures, no options slices, no per-widget allocation: a frame is O(n)
   over the widgets and costs a few hundred bytes of stack.
 
-Text is a single 5x7 face decoded from one string; there is no shaping. The
+Text is a single 5x7 face in a constant table; there is no shaping. The
 result is a predictable frame: a full 320x240 conversion is 153,600 bytes of
 SPI, about 31 ms at 40 MHz, and the tutorial only redraws when something changes.
 
@@ -213,7 +215,7 @@ CST816D on SPI0/I2C0). `examples/wifisetup/boards.yaml` describes that board,
 and `task ui:wifi` passes it through `RP2350SIM_BOARDS`, so a stock rp2350sim
 shows it without a patched build.
 
-The firmware is 718 KB of flash and 79 KB of static RAM, most of it the
+The firmware is 716 KB of flash and 77 KB of static RAM, most of it the
 CYW43439 driver and its TCP/IP stack; the rp9ux UI is the same ~41 KB as the
 tutorial.
 

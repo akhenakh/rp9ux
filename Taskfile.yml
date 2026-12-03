@@ -27,6 +27,8 @@ tasks:
       - main.go
       - go.mod
       - go.sum
+      - '../../*.go'
+      - '../../tutorial/*.go'
     generates:
       - '../../{{.TUTORIAL}}'
     cmds:
@@ -40,6 +42,8 @@ tasks:
       - main.go
       - go.mod
       - go.sum
+      - '../../*.go'
+      - '../../wifiui/*.go'
     generates:
       - '../../{{.WIFI}}'
     cmds:

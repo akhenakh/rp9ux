@@ -37,6 +37,36 @@ func logf(s string) {
 	uart.Write([]byte("\r\n"))
 }
 
+// logStatus formats the periodic line in place. The firmware runs for days,
+// so a line every two seconds must not feed the heap.
+func logStatus(now uint32, step int, ip string) {
+	var b [96]byte
+	n := 0
+	n += copy(b[n:], "wifisetup: t=")
+	n = putUint(b[:], n, now/1000)
+	n += copy(b[n:], "s step=")
+	n = putUint(b[:], n, uint32(step))
+	n += copy(b[n:], " ip=")
+	n += copy(b[n:], ip)
+	uart.Write(b[:n])
+	uart.Write([]byte("\r\n"))
+}
+
+func putUint(b []byte, n int, v uint32) int {
+	if v == 0 {
+		b[n] = '0'
+		return n + 1
+	}
+	var tmp [10]byte
+	i := len(tmp)
+	for v > 0 {
+		i--
+		tmp[i] = byte('0' + v%10)
+		v /= 10
+	}
+	return n + copy(b[n:], tmp[i:])
+}
+
 // Static buffers: the UI allocates nothing on the heap.
 var (
 	fb   [320 * 240 / 2]byte
@@ -202,7 +232,7 @@ func main() {
 
 		if time.Since(lastLog) >= 2*time.Second {
 			lastLog = time.Now()
-			logf("wifisetup: t=" + rp9ux.Itoa(int(now/1000)) + "s step=" + rp9ux.Itoa(int(ui.Step)) + " ip=" + ui.IP)
+			logStatus(now, int(ui.Step), ui.IP)
 		}
 		time.Sleep(20 * time.Millisecond)
 	}

@@ -62,7 +62,8 @@ func hexRGB(v uint32) uint16 {
 	return (r&0xF8)<<8 | (g&0xFC)<<3 | b>>3
 }
 
-// LightPalette is 9/UX's light palette, in palette.ndb order.
+// LightPalette is 9/UX's light palette, in palette.ndb order. It is the
+// Pal table of LightTheme; a custom theme is the same two arrays.
 var LightPalette = [NumColors]uint32{
 	0x000000, // ink
 	0xFFFFFF, // paper
@@ -143,17 +144,10 @@ type Theme struct {
 }
 
 // LightTheme is 9/UX's light look.
-var LightTheme = Theme{Name: "light", Pal: LightPalette}
-
-// DarkTheme is 9/UX's dark look.
-var DarkTheme = Theme{Name: "dark", Pal: DarkPalette}
-
-// MonoTheme renders the whole interface in the 1-bit values the palette
-// defines.
-var MonoTheme = Theme{Name: "mono", Pal: MonoPalette}
-
-func init() {
-	LightTheme.Role = [NumRoles]Color{
+var LightTheme = Theme{
+	Name: "light",
+	Pal:  LightPalette,
+	Role: [NumRoles]Color{
 		RoleFace:       Grey1,
 		RoleControl:    Paper,
 		RoleText:       Ink,
@@ -168,8 +162,14 @@ func init() {
 		RoleDialogBand: Teal,
 		RoleDisabled:   Grey3,
 		RoleTrack:      Grey2,
-	}
-	DarkTheme.Role = [NumRoles]Color{
+	},
+}
+
+// DarkTheme is 9/UX's dark look.
+var DarkTheme = Theme{
+	Name: "dark",
+	Pal:  DarkPalette,
+	Role: [NumRoles]Color{
 		RoleFace:       Grey1,
 		RoleControl:    Paper,
 		RoleText:       Ink,
@@ -184,8 +184,14 @@ func init() {
 		RoleDialogBand: Teal,
 		RoleDisabled:   Grey3,
 		RoleTrack:      Grey2,
-	}
-	// The monochrome theme keeps the light assignments: every slot is already
-	// black, white or grey.
-	MonoTheme.Role = LightTheme.Role
+	},
+}
+
+// MonoTheme renders the whole interface in the 1-bit values the palette
+// defines. It keeps the light assignments: every slot is already black, white
+// or grey.
+var MonoTheme = Theme{
+	Name: "mono",
+	Pal:  MonoPalette,
+	Role: LightTheme.Role,
 }

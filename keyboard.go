@@ -1,6 +1,9 @@
 package rp9ux
 
-import "unicode/utf8"
+import (
+	"unicode/utf8"
+	"unsafe"
+)
 
 // KeyboardMode selects the on-screen keyboard layout.
 type KeyboardMode uint8
@@ -51,93 +54,124 @@ func (c *Canvas) KeyboardHeight(mode KeyboardMode) int16 {
 }
 
 type keyDef struct {
-	label string
-	units int16 // tenths of a normal key
+	r     byte  // rune a KeyRune key inserts
+	units uint8 // tenths of a normal key
 	kind  KeyKind
-	r     rune
+	label uint8 // multi-character label, see keyLabel
 	small bool
+}
+
+// The multi-character key labels. Keeping them out of the table means a
+// keyDef holds no string, so the layout tables need no relocations and live
+// in flash.
+const (
+	labelNone uint8 = iota
+	labelShift
+	labelDel
+	labelSym
+	labelABC
+	labelSpace
+	labelRet
+)
+
+func keyLabel(id uint8) string {
+	switch id {
+	case labelShift:
+		return "shift"
+	case labelDel:
+		return "del"
+	case labelSym:
+		return "?123"
+	case labelABC:
+		return "abc"
+	case labelSpace:
+		return "space"
+	case labelRet:
+		return "ret"
+	}
+	return ""
 }
 
 // Rows are static so drawing a keyboard allocates nothing.
 var (
 	kbRowDigits = [...]keyDef{
-		{"1", 10, KeyRune, '1', false}, {"2", 10, KeyRune, '2', false},
-		{"3", 10, KeyRune, '3', false}, {"4", 10, KeyRune, '4', false},
-		{"5", 10, KeyRune, '5', false}, {"6", 10, KeyRune, '6', false},
-		{"7", 10, KeyRune, '7', false}, {"8", 10, KeyRune, '8', false},
-		{"9", 10, KeyRune, '9', false}, {"0", 10, KeyRune, '0', false},
+		{r: '1', units: 10, kind: KeyRune}, {r: '2', units: 10, kind: KeyRune},
+		{r: '3', units: 10, kind: KeyRune}, {r: '4', units: 10, kind: KeyRune},
+		{r: '5', units: 10, kind: KeyRune}, {r: '6', units: 10, kind: KeyRune},
+		{r: '7', units: 10, kind: KeyRune}, {r: '8', units: 10, kind: KeyRune},
+		{r: '9', units: 10, kind: KeyRune}, {r: '0', units: 10, kind: KeyRune},
 	}
 	kbRowQWERTY1 = [...]keyDef{
-		{"q", 10, KeyRune, 'q', false}, {"w", 10, KeyRune, 'w', false},
-		{"e", 10, KeyRune, 'e', false}, {"r", 10, KeyRune, 'r', false},
-		{"t", 10, KeyRune, 't', false}, {"y", 10, KeyRune, 'y', false},
-		{"u", 10, KeyRune, 'u', false}, {"i", 10, KeyRune, 'i', false},
-		{"o", 10, KeyRune, 'o', false}, {"p", 10, KeyRune, 'p', false},
+		{r: 'q', units: 10, kind: KeyRune}, {r: 'w', units: 10, kind: KeyRune},
+		{r: 'e', units: 10, kind: KeyRune}, {r: 'r', units: 10, kind: KeyRune},
+		{r: 't', units: 10, kind: KeyRune}, {r: 'y', units: 10, kind: KeyRune},
+		{r: 'u', units: 10, kind: KeyRune}, {r: 'i', units: 10, kind: KeyRune},
+		{r: 'o', units: 10, kind: KeyRune}, {r: 'p', units: 10, kind: KeyRune},
 	}
 	kbRowQWERTY2 = [...]keyDef{
-		{"a", 10, KeyRune, 'a', false}, {"s", 10, KeyRune, 's', false},
-		{"d", 10, KeyRune, 'd', false}, {"f", 10, KeyRune, 'f', false},
-		{"g", 10, KeyRune, 'g', false}, {"h", 10, KeyRune, 'h', false},
-		{"j", 10, KeyRune, 'j', false}, {"k", 10, KeyRune, 'k', false},
-		{"l", 10, KeyRune, 'l', false},
+		{r: 'a', units: 10, kind: KeyRune}, {r: 's', units: 10, kind: KeyRune},
+		{r: 'd', units: 10, kind: KeyRune}, {r: 'f', units: 10, kind: KeyRune},
+		{r: 'g', units: 10, kind: KeyRune}, {r: 'h', units: 10, kind: KeyRune},
+		{r: 'j', units: 10, kind: KeyRune}, {r: 'k', units: 10, kind: KeyRune},
+		{r: 'l', units: 10, kind: KeyRune},
 	}
 	kbRowQWERTY3 = [...]keyDef{
-		{"shift", 15, KeyShift, 0, true},
-		{"z", 10, KeyRune, 'z', false}, {"x", 10, KeyRune, 'x', false},
-		{"c", 10, KeyRune, 'c', false}, {"v", 10, KeyRune, 'v', false},
-		{"b", 10, KeyRune, 'b', false}, {"n", 10, KeyRune, 'n', false},
-		{"m", 10, KeyRune, 'm', false},
-		{"del", 15, KeyBackspace, 0, true},
+		{units: 15, kind: KeyShift, label: labelShift, small: true},
+		{r: 'z', units: 10, kind: KeyRune}, {r: 'x', units: 10, kind: KeyRune},
+		{r: 'c', units: 10, kind: KeyRune}, {r: 'v', units: 10, kind: KeyRune},
+		{r: 'b', units: 10, kind: KeyRune}, {r: 'n', units: 10, kind: KeyRune},
+		{r: 'm', units: 10, kind: KeyRune},
+		{units: 15, kind: KeyBackspace, label: labelDel, small: true},
 	}
 	kbRowBottom = [...]keyDef{
-		{"?123", 15, KeySymbols, 0, true},
-		{"space", 50, KeySpace, ' ', true},
-		{".", 10, KeyRune, '.', false},
-		{"ret", 15, KeyEnter, 0, true},
+		{units: 15, kind: KeySymbols, label: labelSym, small: true},
+		{units: 50, kind: KeySpace, label: labelSpace, small: true},
+		{r: '.', units: 10, kind: KeyRune},
+		{units: 15, kind: KeyEnter, label: labelRet, small: true},
 	}
 	kbRowSym1 = [...]keyDef{
-		{"!", 10, KeyRune, '!', false}, {"@", 10, KeyRune, '@', false},
-		{"#", 10, KeyRune, '#', false}, {"$", 10, KeyRune, '$', false},
-		{"%", 10, KeyRune, '%', false}, {"^", 10, KeyRune, '^', false},
-		{"&", 10, KeyRune, '&', false}, {"*", 10, KeyRune, '*', false},
-		{"(", 10, KeyRune, '(', false}, {")", 10, KeyRune, ')', false},
+		{r: '!', units: 10, kind: KeyRune}, {r: '@', units: 10, kind: KeyRune},
+		{r: '#', units: 10, kind: KeyRune}, {r: '$', units: 10, kind: KeyRune},
+		{r: '%', units: 10, kind: KeyRune}, {r: '^', units: 10, kind: KeyRune},
+		{r: '&', units: 10, kind: KeyRune}, {r: '*', units: 10, kind: KeyRune},
+		{r: '(', units: 10, kind: KeyRune}, {r: ')', units: 10, kind: KeyRune},
 	}
 	kbRowSym2 = [...]keyDef{
-		{"-", 10, KeyRune, '-', false}, {"_", 10, KeyRune, '_', false},
-		{"=", 10, KeyRune, '=', false}, {"+", 10, KeyRune, '+', false},
-		{"[", 10, KeyRune, '[', false}, {"]", 10, KeyRune, ']', false},
-		{"{", 10, KeyRune, '{', false}, {"}", 10, KeyRune, '}', false},
-		{":", 10, KeyRune, ':', false}, {";", 10, KeyRune, ';', false},
+		{r: '-', units: 10, kind: KeyRune}, {r: '_', units: 10, kind: KeyRune},
+		{r: '=', units: 10, kind: KeyRune}, {r: '+', units: 10, kind: KeyRune},
+		{r: '[', units: 10, kind: KeyRune}, {r: ']', units: 10, kind: KeyRune},
+		{r: '{', units: 10, kind: KeyRune}, {r: '}', units: 10, kind: KeyRune},
+		{r: ':', units: 10, kind: KeyRune}, {r: ';', units: 10, kind: KeyRune},
 	}
 	kbRowSym3 = [...]keyDef{
-		{"shift", 15, KeyShift, 0, true},
-		{"'", 10, KeyRune, '\'', false}, {"\"", 10, KeyRune, '"', false},
-		{",", 10, KeyRune, ',', false}, {"<", 10, KeyRune, '<', false},
-		{">", 10, KeyRune, '>', false}, {"/", 10, KeyRune, '/', false},
-		{"?", 10, KeyRune, '?', false},
-		{"del", 15, KeyBackspace, 0, true},
+		{units: 15, kind: KeyShift, label: labelShift, small: true},
+		{r: '\'', units: 10, kind: KeyRune}, {r: '"', units: 10, kind: KeyRune},
+		{r: ',', units: 10, kind: KeyRune}, {r: '<', units: 10, kind: KeyRune},
+		{r: '>', units: 10, kind: KeyRune}, {r: '/', units: 10, kind: KeyRune},
+		{r: '?', units: 10, kind: KeyRune},
+		{units: 15, kind: KeyBackspace, label: labelDel, small: true},
 	}
 	kbRowBottomSym = [...]keyDef{
-		{"abc", 15, KeySymbols, 0, true},
-		{"space", 50, KeySpace, ' ', true},
-		{".", 10, KeyRune, '.', false},
-		{"ret", 15, KeyEnter, 0, true},
+		{units: 15, kind: KeySymbols, label: labelABC, small: true},
+		{units: 50, kind: KeySpace, label: labelSpace, small: true},
+		{r: '.', units: 10, kind: KeyRune},
+		{units: 15, kind: KeyEnter, label: labelRet, small: true},
 	}
 	kbNum1 = [...]keyDef{
-		{"1", 10, KeyRune, '1', false}, {"2", 10, KeyRune, '2', false},
-		{"3", 10, KeyRune, '3', false},
+		{r: '1', units: 10, kind: KeyRune}, {r: '2', units: 10, kind: KeyRune},
+		{r: '3', units: 10, kind: KeyRune},
 	}
 	kbNum2 = [...]keyDef{
-		{"4", 10, KeyRune, '4', false}, {"5", 10, KeyRune, '5', false},
-		{"6", 10, KeyRune, '6', false},
+		{r: '4', units: 10, kind: KeyRune}, {r: '5', units: 10, kind: KeyRune},
+		{r: '6', units: 10, kind: KeyRune},
 	}
 	kbNum3 = [...]keyDef{
-		{"7", 10, KeyRune, '7', false}, {"8", 10, KeyRune, '8', false},
-		{"9", 10, KeyRune, '9', false},
+		{r: '7', units: 10, kind: KeyRune}, {r: '8', units: 10, kind: KeyRune},
+		{r: '9', units: 10, kind: KeyRune},
 	}
 	kbNum4 = [...]keyDef{
-		{".", 10, KeyRune, '.', false}, {"0", 10, KeyRune, '0', false},
-		{"del", 10, KeyBackspace, 0, true},
+		{r: '.', units: 10, kind: KeyRune}, {r: '0', units: 10, kind: KeyRune},
+		{units: 10, kind: KeyBackspace, label: labelDel, small: true},
 	}
 )
 
@@ -183,7 +217,7 @@ func (c *Canvas) Keyboard(r Rect, p *Pointer, kb *Keyboard) KeyEvent {
 func (c *Canvas) keyRow(r Rect, p *Pointer, kb *Keyboard, row []keyDef, y, keyH, gap int16) KeyEvent {
 	total := int16(0)
 	for i := range row {
-		total += row[i].units
+		total += int16(row[i].units)
 	}
 	avail := r.W - gap*int16(len(row)-1)
 	x := r.X
@@ -208,7 +242,7 @@ func (c *Canvas) keyRow(r Rect, p *Pointer, kb *Keyboard, row []keyDef, y, keyH,
 		}
 		c.RoundRect(kr.X, kr.Y, kr.W, kr.H, 2*c.Scale, fill, c.Role(RoleLine))
 		if k.kind == KeyRune {
-			ch := k.r
+			ch := rune(k.r)
 			if kb.Shift && ch >= 'a' && ch <= 'z' {
 				ch -= 'a' - 'A'
 			}
@@ -221,7 +255,7 @@ func (c *Canvas) keyRow(r Rect, p *Pointer, kb *Keyboard, row []keyDef, y, keyH,
 			if k.small {
 				f = c.Small
 			}
-			c.CenteredText(f, kr, k.label, fg)
+			c.CenteredText(f, kr, keyLabel(k.label), fg)
 		}
 		if p != nil && p.Tapped(kr) {
 			return c.keyEvent(kb, k)
@@ -240,7 +274,7 @@ func (c *Canvas) keyEvent(kb *Keyboard, k *keyDef) KeyEvent {
 		kb.Sym = !kb.Sym
 		return KeyEvent{}
 	case KeyRune:
-		r := k.r
+		r := rune(k.r)
 		if kb.Shift {
 			if r >= 'a' && r <= 'z' {
 				r -= 'a' - 'A'
@@ -255,44 +289,116 @@ func (c *Canvas) keyEvent(kb *Keyboard, k *keyDef) KeyEvent {
 	}
 }
 
+// textEditCap is how many bytes a TextEdit holds without allocating.
+const textEditCap = 64
+
 // TextEdit is an editable line of text and its caret, driven by key events.
 // It is ASCII-oriented like the built-in face; the caret is a byte index.
+//
+// Edits happen in an internal buffer of 64 bytes, so typing allocates nothing
+// on the heap; a Limit above that is capped by the buffer. After the first
+// edit Text points into that buffer: read it freely, but do not keep the
+// string across later edits.
 type TextEdit struct {
 	Text  string
 	Caret int
 	Limit int // maximum characters, 0 for no limit
+
+	buf   [textEditCap]byte
+	n     int
+	bound bool
+}
+
+func unsafeStr(b []byte) string {
+	if len(b) == 0 {
+		return ""
+	}
+	return unsafe.String(unsafe.SliceData(b), len(b))
+}
+
+// bind copies Text into the internal buffer the first time an edit needs it,
+// and again if the app assigned a new Text after an edit.
+func (e *TextEdit) bind() {
+	if e.bound && e.Text == unsafeStr(e.buf[:e.n]) {
+		return
+	}
+	n := len(e.Text)
+	if n > len(e.buf) {
+		n = len(e.buf)
+	}
+	copy(e.buf[:n], e.Text)
+	e.n = n
+	e.bound = true
+	e.Text = unsafeStr(e.buf[:e.n])
+}
+
+// textLen returns the number of runes, from the buffer once bound.
+func (e *TextEdit) textLen() int {
+	if e.bound {
+		return utf8.RuneCount(e.buf[:e.n])
+	}
+	return runeCount(e.Text)
 }
 
 // Apply updates the text with one key event.
 func (e *TextEdit) Apply(ev KeyEvent) {
 	switch ev.Kind {
 	case KeyRune, KeySpace:
-		if e.Limit > 0 && runeCount(e.Text) >= e.Limit {
+		e.bind()
+		if e.Limit > 0 && e.textLen() >= e.Limit {
 			return
 		}
 		if e.Caret < 0 {
 			e.Caret = 0
 		}
-		if e.Caret > len(e.Text) {
-			e.Caret = len(e.Text)
+		if e.Caret > e.n {
+			e.Caret = e.n
 		}
-		e.Text = InsertRune(e.Text, e.Caret, ev.R)
-		e.Caret += runeLen(ev.R)
+		size := runeLen(ev.R)
+		if e.n+size > len(e.buf) {
+			return
+		}
+		copy(e.buf[e.Caret+size:e.n+size], e.buf[e.Caret:e.n])
+		utf8.EncodeRune(e.buf[e.Caret:e.Caret+size], ev.R)
+		e.n += size
+		e.Caret += size
+		e.Text = unsafeStr(e.buf[:e.n])
 	case KeyBackspace:
-		var pos int
-		e.Text, pos = DeleteBefore(e.Text, e.Caret)
-		e.Caret = pos
+		e.bind()
+		if e.Caret <= 0 || e.n == 0 {
+			e.Caret = 0
+			e.Text = unsafeStr(e.buf[:e.n])
+			return
+		}
+		if e.Caret > e.n {
+			e.Caret = e.n
+		}
+		_, size := utf8.DecodeLastRuneInString(unsafeStr(e.buf[:e.Caret]))
+		copy(e.buf[e.Caret-size:], e.buf[e.Caret:e.n])
+		e.n -= size
+		e.Caret -= size
+		e.Text = unsafeStr(e.buf[:e.n])
 	case KeyLeft:
 		if e.Caret > 0 {
-			_, size := utf8.DecodeLastRuneInString(e.Text[:e.Caret])
+			_, size := utf8.DecodeLastRuneInString(e.current()[:e.Caret])
 			e.Caret -= size
 		}
 	case KeyRight:
-		if e.Caret < len(e.Text) {
-			_, size := utf8.DecodeRuneInString(e.Text[e.Caret:])
+		s := e.current()
+		if e.Caret < len(s) {
+			_, size := utf8.DecodeRuneInString(s[e.Caret:])
 			e.Caret += size
 		}
 	}
+}
+
+// current returns the text Apply is editing, whether or not the buffer is
+// bound yet.
+func (e *TextEdit) current() string {
+	if e.bound {
+		return unsafeStr(e.buf[:e.n])
+	}
+	return e.Text
 }
 
 func runeCount(s string) int {

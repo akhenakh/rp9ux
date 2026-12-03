@@ -110,6 +110,9 @@ type Canvas struct {
 // flush buffer at 4 bytes per pixel, well under a kilobyte on a 320 wide panel.
 const BandRows = 2
 
+// MaxScale is the largest Options.Scale InitWith accepts.
+const MaxScale = 4
+
 // AutoScale returns the UI scale New picks for a panel.
 func AutoScale(w, h int16) int16 {
 	k := w / 400
@@ -166,8 +169,8 @@ func (c *Canvas) InitWith(w, h int16, pix, band []uint8, o Options) bool {
 	if k <= 0 {
 		k = AutoScale(w, h)
 	}
-	if k > int16(len(fontSets)) {
-		k = int16(len(fontSets))
+	if k > MaxScale {
+		k = MaxScale
 	}
 	if k < 1 {
 		k = 1
@@ -175,7 +178,15 @@ func (c *Canvas) InitWith(w, h int16, pix, band []uint8, o Options) bool {
 	c.W, c.H, c.Scale = w, h, k
 	c.Bold = o.Bold
 	c.M = DefaultMetrics().Scaled(k)
-	c.fs = fontSets[k-1]
+	// Build the scaled faces in the canvas: no static font table and no init
+	// pass, so a canvas allocates nothing and costs nothing until it exists.
+	c.fs = fontSet{
+		Sys:   FontSystem.Scaled(k),
+		Body:  FontBody.Scaled(k),
+		Small: FontSmall.Scaled(k),
+		Mono:  FontMono.Scaled(k),
+		Title: FontTitle.Scaled(k),
+	}
 	if o.Bold {
 		bolden(&c.fs)
 	}
@@ -405,7 +416,13 @@ func (c *Canvas) Set(x, y int16, col Color) {
 }
 
 func (c *Canvas) setUnclipped(x, y int16, col Color) {
-	i := int(y)*int(c.W) + int(x)
+	c.setIndex(int(y)*int(c.W)+int(x), col)
+}
+
+// setIndex writes a pixel by linear index, with no clip test. Drawing loops
+// that have already proved the pixel is inside the clip use it to avoid a
+// bounds check and a multiply per pixel.
+func (c *Canvas) setIndex(i int, col Color) {
 	if i&1 == 0 {
 		c.pix[i>>1] = c.pix[i>>1]&0x0F | uint8(col)<<4
 	} else {
@@ -563,45 +580,106 @@ func roundInside(px, py, w, h, r int) bool {
 
 // RoundRect paints a filled rounded rectangle with an optional 1 px border.
 // Pass NoColor for fill or border to skip that layer.
+//
+// Only the four corner squares need the circle test: the straight middle rows
+// are a full-width span and the bands between the corners are plain fills. A
+// button therefore costs a few fills instead of a distance test per pixel.
 func (c *Canvas) RoundRect(x, y, w, h, radius int16, fill, border Color) {
 	if w <= 0 || h <= 0 {
 		return
 	}
+	rr := R(x, y, w, h)
+	if c.Clipped(rr) {
+		return
+	}
+	wi, hi := int(w), int(h)
 	r := int(radius)
-	for yy := int16(0); yy < h; yy++ {
-		for xx := int16(0); xx < w; xx++ {
-			if !roundInside(int(xx), int(yy), int(w), int(h), r) {
-				continue
+	if r > wi/2 {
+		r = wi / 2
+	}
+	if r > hi/2 {
+		r = hi / 2
+	}
+	if r < 0 {
+		r = 0
+	}
+	corners := [4][2]int{{0, 0}, {wi - r, 0}, {0, hi - r}, {wi - r, hi - r}}
+
+	if fill != NoColor {
+		if hi-2*r > 0 {
+			c.FillRect(x, y+int16(r), w, int16(hi-2*r), fill)
+		}
+		if r > 0 {
+			if wi-2*r > 0 {
+				c.FillRect(x+int16(r), y, int16(wi-2*r), int16(r), fill)
+				c.FillRect(x+int16(r), y+int16(hi-r), int16(wi-2*r), int16(r), fill)
 			}
-			if border != NoColor {
-				edge := !roundInside(int(xx)-1, int(yy), int(w), int(h), r) ||
-					!roundInside(int(xx)+1, int(yy), int(w), int(h), r) ||
-					!roundInside(int(xx), int(yy)-1, int(w), int(h), r) ||
-					!roundInside(int(xx), int(yy)+1, int(w), int(h), r)
-				if edge {
-					c.Set(x+xx, y+yy, border)
-					continue
+			for _, q := range corners {
+				for yy := 0; yy < r; yy++ {
+					for xx := 0; xx < r; xx++ {
+						gx, gy := q[0]+xx, q[1]+yy
+						if roundInside(gx, gy, wi, hi, r) {
+							c.Set(x+int16(gx), y+int16(gy), fill)
+						}
+					}
 				}
-			}
-			if fill != NoColor {
-				c.Set(x+xx, y+yy, fill)
 			}
 		}
 	}
+
+	if border != NoColor {
+		if r > 0 {
+			if wi-2*r > 0 {
+				c.HLine(x+int16(r), y, int16(wi-2*r), border)
+				c.HLine(x+int16(r), y+h-1, int16(wi-2*r), border)
+			}
+			if hi-2*r > 0 {
+				c.VLine(x, y+int16(r), int16(hi-2*r), border)
+				c.VLine(x+w-1, y+int16(r), int16(hi-2*r), border)
+			}
+		} else {
+			c.HLine(x, y, w, border)
+			c.HLine(x, y+h-1, w, border)
+			c.VLine(x, y, h, border)
+			c.VLine(x+w-1, y, h, border)
+		}
+		// The corner arcs: a pixel is border when a neighbour is outside.
+		for _, q := range corners {
+			for yy := 0; yy < r; yy++ {
+				for xx := 0; xx < r; xx++ {
+					gx, gy := q[0]+xx, q[1]+yy
+					if !roundInside(gx, gy, wi, hi, r) {
+						continue
+					}
+					if !roundInside(gx-1, gy, wi, hi, r) ||
+						!roundInside(gx+1, gy, wi, hi, r) ||
+						!roundInside(gx, gy-1, wi, hi, r) ||
+						!roundInside(gx, gy+1, wi, hi, r) {
+						c.Set(x+int16(gx), y+int16(gy), border)
+					}
+				}
+			}
+		}
+	}
+
 	// Touch only the part of the rect inside the clip; an unclipped touch
 	// would mark the whole widget dirty even when it was not repainted.
-	if r := R(x, y, w, h).Intersect(c.clip); !r.Empty() {
-		c.touch(r.X, r.Y, r.W, r.H)
+	if cr := rr.Intersect(c.clip); !cr.Empty() {
+		c.touch(cr.X, cr.Y, cr.W, cr.H)
 	}
 }
 
 // Sprite is an asset grid: W*H palette letters stored as one string constant,
-// one row per line (stride W+1). It references the art in flash, so the
-// library ships its icons and glyphs without copying anything into RAM.
+// one row per line (stride W+1). It is a size and a slice of spriteArt, so it
+// lives in flash and holds no pointer of its own.
 type Sprite struct {
 	W, H int16
-	Art  string
+	off  uint16
+	n    uint16
 }
+
+// Art returns the sprite's source grid.
+func (s *Sprite) Art() string { return spriteArt[s.off : s.off+s.n] }
 
 // At returns the colour at (x, y) and whether the pixel is opaque.
 func (s *Sprite) At(x, y int16) (Color, bool) {
@@ -609,10 +687,10 @@ func (s *Sprite) At(x, y int16) (Color, bool) {
 		return NoColor, false
 	}
 	i := int(y)*int(s.W+1) + int(x)
-	if i >= len(s.Art) {
+	if i >= int(s.n) {
 		return NoColor, false
 	}
-	ch := s.Art[i]
+	ch := spriteArt[int(s.off)+i]
 	if ch == '.' || ch == '\n' {
 		return NoColor, false
 	}
@@ -623,6 +701,9 @@ func (s *Sprite) At(x, y int16) (Color, bool) {
 // alone.
 func (c *Canvas) DrawSprite(s *Sprite, x, y int16) {
 	k := c.Scale
+	if c.Clipped(R(x, y, s.W*k, s.H*k)) {
+		return
+	}
 	for yy := int16(0); yy < s.H; yy++ {
 		for xx := int16(0); xx < s.W; xx++ {
 			col, ok := s.At(xx, yy)
@@ -642,6 +723,9 @@ func (c *Canvas) DrawSprite(s *Sprite, x, y int16) {
 // its W pixels bg. Pass NoColor for bg to keep the background.
 func (c *Canvas) DrawSpriteMap(s *Sprite, x, y int16, fg, bg Color) {
 	k := c.Scale
+	if c.Clipped(R(x, y, s.W*k, s.H*k)) {
+		return
+	}
 	for yy := int16(0); yy < s.H; yy++ {
 		for xx := int16(0); xx < s.W; xx++ {
 			col, ok := s.At(xx, yy)

@@ -219,7 +219,12 @@ func (a *App) drawNetworks() {
 	l.Space(2 * u)
 	l.Label("Tap a network, then Connect.")
 	if a.IP != "" {
-		l.Label("Last address: " + a.IP)
+		// Prefix and value separately: concatenating here would allocate on
+		// every frame this screen is up.
+		r := l.Reserve(0, c.Body.Height)
+		col := c.Role(rp9ux.RoleText)
+		tx := c.DrawText(c.Body, r.X, r.Y, "Last address: ", col)
+		c.DrawText(c.Body, tx, r.Y, a.IP, col)
 	}
 
 	left, right := a.footer("Password", "Connect")
@@ -377,8 +382,13 @@ func (a *App) drawConnected() {
 	l := c.Flow(a.content().Inset(m.DialogMargin), &a.Ptr)
 
 	l.Caption("Connected")
-	l.Label("Network  " + a.selected().Name)
-	l.Label("Address  " + a.IP)
+	col := c.Role(rp9ux.RoleText)
+	r := l.Reserve(0, c.Body.Height)
+	tx := c.DrawText(c.Body, r.X, r.Y, "Network  ", col)
+	c.DrawText(c.Body, tx, r.Y, a.selected().Name, col)
+	r = l.Reserve(0, c.Body.Height)
+	tx = c.DrawText(c.Body, r.X, r.Y, "Address  ", col)
+	c.DrawText(c.Body, tx, r.Y, a.IP, col)
 	l.Space(4 * u)
 	if l.Button("Disconnect") {
 		a.Step = StepNetworks

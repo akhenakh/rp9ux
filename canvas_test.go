@@ -1,6 +1,7 @@
 package rp9ux
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 )
@@ -33,7 +34,7 @@ func TestSpriteGeometry(t *testing.T) {
 		"radio": GlyphRadio, "thumbgrip": GlyphThumbGrip,
 	}
 	for name, s := range sprites {
-		rows := strings.Split(s.Art, "\n")
+		rows := strings.Split(s.Art(), "\n")
 		if int16(len(rows)) != s.H {
 			t.Errorf("%s: %d rows, H=%d", name, len(rows), s.H)
 		}
@@ -209,5 +210,47 @@ func TestParagraphWraps(t *testing.T) {
 	short.Paragraph("short text")
 	if _, y2 := short.Cursor(); y2 != c.Body.LineHeight+c.M.ControlGap {
 		t.Fatalf("short paragraph height = %d, want one line", y2)
+	}
+}
+
+type captureSink struct {
+	data []byte
+}
+
+func (s *captureSink) DrawRGBBitmap8(x, y int16, data []uint8, w, h int16) error {
+	s.data = append(s.data, data...)
+	return nil
+}
+
+// TestFlushOddEdges flushes rectangles that start and end mid-byte: the
+// packed framebuffer path must emit the same RGB565 words as reading pixels.
+func TestFlushPackedEdges(t *testing.T) {
+	for start := int16(0); start < 4; start++ {
+		for width := int16(1); width <= 7; width++ {
+			c := New(19, 6)
+			for y := int16(0); y < 6; y++ {
+				for x := int16(0); x < 19; x++ {
+					c.Set(x, y, Color((int(x)+int(y))%NumColors))
+				}
+			}
+			c.ClearDirty()
+			c.Damage(R(start, 1, width, 3))
+			d, _ := c.TakeDamage()
+			c.touch(d.X, d.Y, d.W, d.H)
+			var s captureSink
+			if err := c.Flush(&s); err != nil {
+				t.Fatal(err)
+			}
+			var want []byte
+			for y := int16(1); y < 4; y++ {
+				for x := start; x < start+width; x++ {
+					v := c.pal[c.At(x, y)]
+					want = append(want, uint8(v>>8), uint8(v))
+				}
+			}
+			if !bytes.Equal(s.data, want) {
+				t.Fatalf("start=%d width=%d: flushed %d bytes %v, want %d %v", start, width, len(s.data), s.data, len(want), want)
+			}
+		}
 	}
 }

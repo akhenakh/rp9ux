@@ -28,6 +28,12 @@ func (c *Canvas) Screen() Rect {
 // content rectangle below the band.
 func (c *Canvas) Header(title, status string) Rect {
 	h := c.M.HeaderH
+	// The content rectangle is known before drawing, so a clipped repaint of
+	// a control below the header skips the title and status entirely.
+	content := R(0, h, c.W, c.H-h)
+	if c.Clipped(R(0, 0, c.W, h)) {
+		return content
+	}
 	c.FillRect(0, 0, c.W, h, c.Role(RoleFace))
 	c.DrawText(c.Sys, c.M.DialogMargin, (h-c.Sys.Height)/2, title, c.Role(RoleText))
 	if status != "" {
@@ -35,7 +41,7 @@ func (c *Canvas) Header(title, status string) Rect {
 		c.DrawText(c.Small, c.W-c.M.DialogMargin-tw, (h-c.Small.Height)/2, status, c.Role(RoleSecondary))
 	}
 	c.HLine(0, h-1, c.W, c.Role(RoleLine))
-	return R(0, h, c.W, c.H-h)
+	return content
 }
 
 // Caption paints a section label in the small face and returns the height it

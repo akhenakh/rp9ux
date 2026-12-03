@@ -504,7 +504,9 @@ app owns the text.
 
 	b.WriteString(`## Editing
 
-` + "`TextEdit`" + ` holds the buffer and the caret and applies events:
+` + "`TextEdit`" + ` holds the buffer and the caret and applies events. Edits happen in an
+inline 64-byte buffer, so typing allocates nothing; a ` + "`Limit`" + ` above 64 is capped
+by the buffer.
 
 ` + "```go" + `
 var text rp9ux.TextEdit

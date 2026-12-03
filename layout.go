@@ -333,11 +333,9 @@ func (f *Flow) FieldW(w int16, text string, o FieldOpts) bool {
 // frame. The keyboard is the only text input on a touch-only device.
 func (f *Flow) Keyboard(kb *Keyboard) KeyEvent {
 	r := f.place(0, f.c.KeyboardHeight(kb.Mode))
-	if f.c.Clipped(r) {
-		// Still hit-test keys? No: the firmware clipped the frame to the
-		// widget under the finger, and no key can be under it.
-		return KeyEvent{}
-	}
+	// Draw through even when the keyboard is outside the repaint clip: each
+	// key registers its hit rectangle before it skips its pixels, so the next
+	// frame still knows where every key is.
 	return f.c.Keyboard(r, f.p, kb)
 }
 

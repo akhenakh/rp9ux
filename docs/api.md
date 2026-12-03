@@ -25,12 +25,13 @@ or a large panel, and a Flow places widgets without allocating.
 ## Values
 
 - `BandRows` — BandRows is how many rows Flush converts per SPI window. Two rows keep the
-- `GlyphCheck`, `GlyphMixed`, `GlyphMod`, `GlyphSubmenu`, `GlyphPopup`, `GlyphArrowUp`, `GlyphArrowRight`, `GlyphArrowDown`, `GlyphArrowLeft`, `GlyphRadio`, `GlyphThumbGrip` — Chrome glyphs, from 9/UX glyphs.txt. K is the foreground, W the background;
+- `MaxScale` — MaxScale is the largest Options.Scale InitWith accepts.
+- `GlyphCheck`, `GlyphMixed`, `GlyphMod`, `GlyphSubmenu`, `GlyphPopup`, `GlyphArrowUp`, `GlyphArrowRight`, `GlyphArrowDown`, `GlyphArrowLeft`, `GlyphRadio`, `GlyphThumbGrip` — The chrome glyphs come from 9/UX glyphs.txt. K is the foreground and W the
 - `IconMark`, `IconAlertStop`, `IconAlertNote`, `IconAlertCaution` — Icons. The mark is the 9/UX system logo; the alerts are what a modal needs.
 - `FontSmall`, `FontBody`, `FontSystem`, `FontMono`, `FontTitle` — The shipped faces. The body face is the plain 5x7; the system face is the
 - `DarkPalette` — DarkPalette keeps each slot's role but takes the dark values from
 - `DarkTheme` — DarkTheme is 9/UX's dark look.
-- `LightPalette` — LightPalette is 9/UX's light palette, in palette.ndb order.
+- `LightPalette` — LightPalette is 9/UX's light palette, in palette.ndb order. It is the
 - `LightTheme` — LightTheme is 9/UX's light look.
 - `MonoPalette` — MonoPalette is the 1-bit rendering every 9/UX colour defines (bit=0 black,
 - `MonoTheme` — MonoTheme renders the whole interface in the 1-bit values the palette
@@ -258,7 +259,7 @@ func (*Canvas) Flush(s BitmapSink) error
 
 Flush converts the dirty rectangle to RGB565 and sends it to the display in
 bands of a few rows, so a full repaint costs one SPI window per band instead
-of one per row.
+of one row per row. It reads the packed framebuffer two pixels at a time.
 
 ```go
 func (*Canvas) FrameRect(x, y, w, h int16, col Color)
@@ -416,6 +417,10 @@ func (*Canvas) RoundRect(x, y, w, h, radius int16, fill, border Color)
 
 RoundRect paints a filled rounded rectangle with an optional 1 px border.
 Pass NoColor for fill or border to skip that layer.
+
+Only the four corner squares need the circle test: the straight middle rows
+are a full-width span and the bands between the corners are plain fills. A
+button therefore costs a few fills instead of a distance test per pixel.
 
 ```go
 func (*Canvas) Rule(x, y, w int16)
@@ -906,8 +911,14 @@ widget.
 ### type Sprite
 
 Sprite is an asset grid: W*H palette letters stored as one string constant,
-one row per line (stride W+1). It references the art in flash, so the
-library ships its icons and glyphs without copying anything into RAM.
+one row per line (stride W+1). It is a size and a slice of spriteArt, so it
+lives in flash and holds no pointer of its own.
+
+```go
+func (*Sprite) Art() string
+```
+
+Art returns the sprite's source grid.
 
 ```go
 func (*Sprite) At(x, y int16) (Color, bool)
@@ -919,6 +930,11 @@ At returns the colour at (x, y) and whether the pixel is opaque.
 
 TextEdit is an editable line of text and its caret, driven by key events.
 It is ASCII-oriented like the built-in face; the caret is a byte index.
+
+Edits happen in an internal buffer of 64 bytes, so typing allocates nothing
+on the heap; a Limit above that is capped by the buffer. After the first
+edit Text points into that buffer: read it freely, but do not keep the
+string across later edits.
 
 ```go
 func (*TextEdit) Apply(ev KeyEvent)

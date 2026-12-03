@@ -9,7 +9,7 @@ type BitmapSink interface {
 
 // Flush converts the dirty rectangle to RGB565 and sends it to the display in
 // bands of a few rows, so a full repaint costs one SPI window per band instead
-// of one per row.
+// of one row per row. It reads the packed framebuffer two pixels at a time.
 func (c *Canvas) Flush(s BitmapSink) error {
 	d := c.Dirty()
 	if d.Empty() {
@@ -21,23 +21,46 @@ func (c *Canvas) Flush(s BitmapSink) error {
 		return nil
 	}
 	rows := c.bandRows
+	W := int(c.W)
+	x0 := int(d.X)
+	x1 := x0 + int(d.W)
 	for y := d.Y; y < d.Bottom(); y += rows {
 		n := rows
 		if y+n > d.Bottom() {
 			n = d.Bottom() - y
 		}
-		w := d.W
-		buf := c.line[:int(w)*int(n)*2]
+		buf := c.line[:int(d.W)*int(n)*2]
 		p := 0
+		base := int(y) * W
 		for yy := int16(0); yy < n; yy++ {
-			for xx := int16(0); xx < w; xx++ {
-				v := c.pal[c.At(d.X+xx, y+yy)]
-				buf[p] = uint8(v >> 8)
-				buf[p+1] = uint8(v)
+			row := base + int(yy)*W
+			x := x0
+			// Align on the linear pixel index, not on x: a row starts at
+			// y*W, so an odd width flips the nibble order from row to row.
+			i := row + x0
+			if i&1 == 1 {
+				v := c.pal[c.pix[i>>1]&0x0F]
+				buf[p], buf[p+1] = uint8(v>>8), uint8(v)
+				p += 2
+				x++
+				i++
+			}
+			for ; x+1 < x1; x += 2 {
+				b := c.pix[i>>1]
+				v := c.pal[b>>4]
+				buf[p], buf[p+1] = uint8(v>>8), uint8(v)
+				v = c.pal[b&0x0F]
+				buf[p+2], buf[p+3] = uint8(v>>8), uint8(v)
+				p += 4
+				i += 2
+			}
+			if x < x1 {
+				v := c.pal[c.pix[i>>1]>>4]
+				buf[p], buf[p+1] = uint8(v>>8), uint8(v)
 				p += 2
 			}
 		}
-		if err := s.DrawRGBBitmap8(d.X, y, buf, w, n); err != nil {
+		if err := s.DrawRGBBitmap8(d.X, y, buf, d.W, n); err != nil {
 			return err
 		}
 	}

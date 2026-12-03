@@ -38,7 +38,9 @@ The same widget, switched with the `?123` key or by setting `Mode`.
 
 ## Editing
 
-`TextEdit` holds the buffer and the caret and applies events:
+`TextEdit` holds the buffer and the caret and applies events. Edits happen in an
+inline 64-byte buffer, so typing allocates nothing; a `Limit` above 64 is capped
+by the buffer.
 
 ```go
 var text rp9ux.TextEdit
