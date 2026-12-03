@@ -497,9 +497,9 @@ func widgetsPage() string {
 	b.WriteString("## Layout\n\n`Flow` places widgets in a column. `Row`/`Col` start a sub-flow and `End`\nreturns to the parent, so nesting needs no closures or allocations.\n\n")
 	b.WriteString("```go\nl := c.Flow(body, &ptr)\nl.Caption(\"Name\")\nl.Row(m.ButtonH)\nif l.Button(\"Cancel\") { /* tapped */ }\nif l.Button(\"OK\") { /* tapped */ }\nl.End()\nl.Field(text, rp9ux.FieldOpts{Focused: true, Caret: caret})\n```\n\n")
 
-	b.WriteString("## Redraw\n\nA full frame paints the whole interface, but a tap changes one control. Every\nframe records its interactive rectangles (`Canvas.Hit`, which `Flow` does for\neach widget). The firmware looks up the rectangle under the finger, clips the\nframe to it with `SetRepaint`, and widgets outside it skip drawing entirely, so\na press or a tap redraws one control. Widgets also record the rectangle they\nchanged with `Canvas.Damage`; the firmware skips the transition frame's flush\nand draws the damaged region once more. A page, theme or modal change calls\n`DamageFull` and repaints the screen.\n\n")
+	b.WriteString("## Redraw\n\n`Canvas.Present` paints one interactive frame and flushes it: it clips the\nfirst pass to the widget under the finger from the previous frame's hit map,\ndraws the damaged rectangle once more when a widget changed or consumed a tap,\nand flushes only that region. A page, theme or modal change calls `DamageFull`\nand the second pass covers the screen. The firmware only decides when a frame\nis due; the widget bookkeeping stays inside the library.\n\n")
 	b.WriteString("```go\n" + codeIn(filepath.Join("examples", "tutorial", "main.go"), "repaint") + "\n```\n\n")
-	b.WriteString("On the 320x240 tutorial in rp2350sim, a button tap used to add about 650 ms\nof emulator wall time; it now adds about 50 ms, because only the button is\ndrawn and sent. A page change still repaints the screen once.\n\n")
+	b.WriteString("`Hit`, `SetRepaint`, `Damage`, `TakeDamage` and `Flush` stay public for a firmware that needs its own frame pacing. On the 320x240 tutorial in rp2350sim, a button tap used to add about 650 ms of emulator wall time; it now adds about 50 ms, because only the button is drawn and sent. A page change still repaints the screen once.\n\n")
 	return b.String()
 }
 

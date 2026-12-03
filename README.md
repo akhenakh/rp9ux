@@ -135,15 +135,14 @@ func main() {
 ```
 
 The frame loop is the firmware's: poll touch, call `app.Touch`, redraw when an
-edge arrives, flush.
+edge arrives, and let `Present` paint and flush the changed region.
 
 ```go
 for {
 	x, y, down := touchRead()          // CST816D, rotated into screen space
 	app.Touch(x, y, down)
 	if changed {
-		app.Frame(now)
-		c.Flush(&display)
+		c.Present(&app, &app.Ptr, now, &display)
 	}
 	time.Sleep(20 * time.Millisecond)
 }
@@ -154,6 +153,7 @@ for {
 | layer | what |
 |---|---|
 | `Canvas` | 4-bit buffer, `Init`/`New`, clip stack, dirty rect, `Flush` |
+| `Canvas.Present` | clipped repaint, damaged second pass and flush in one call |
 | `Options`, `InitWith`, `NewWith` | scale 1..4 and bold text chosen at init |
 | `Screen`, `Header`, `Caption`, `Rule` | the app surface, no window chrome |
 | `Dialog`, `Modal`, `CenteredDialog` | modals: framed, teal band, content rect |

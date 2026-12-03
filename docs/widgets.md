@@ -186,54 +186,21 @@ l.Field(text, rp9ux.FieldOpts{Focused: true, Caret: caret})
 
 ## Redraw
 
-A full frame paints the whole interface, but a tap changes one control. Every
-frame records its interactive rectangles (`Canvas.Hit`, which `Flow` does for
-each widget). The firmware looks up the rectangle under the finger, clips the
-frame to it with `SetRepaint`, and widgets outside it skip drawing entirely, so
-a press or a tap redraws one control. Widgets also record the rectangle they
-changed with `Canvas.Damage`; the firmware skips the transition frame's flush
-and draws the damaged region once more. A page, theme or modal change calls
-`DamageFull` and repaints the screen.
+`Canvas.Present` paints one interactive frame and flushes it: it clips the
+first pass to the widget under the finger from the previous frame's hit map,
+draws the damaged rectangle once more when a widget changed or consumed a tap,
+and flushes only that region. A page, theme or modal change calls `DamageFull`
+and the second pass covers the screen. The firmware only decides when a frame
+is due; the widget bookkeeping stays inside the library.
 
 ```go
-// Clip the frame to the widget under the finger, using the
-// previous frame's hit map: a press or a tap then draws one
-// control, not the whole screen.
-hit, clipped := c.HitAt(app.Ptr.X, app.Ptr.Y)
-if clipped {
-	c.SetRepaint(hit)
-}
-app.Frame(now)
-if clipped {
-	c.ClearRepaint()
-}
-// A tap changes state after the widget drew it, so draw the
-// damaged rectangle once more. A page or theme change asks for
-// the whole screen instead.
-d, damaged := c.TakeDamage()
-tapped := app.Ptr.TapConsumed()
-if tapped {
-	app.Ptr.ClearTapConsumed()
-}
-if damaged || tapped {
-	if !damaged {
-		c.DamageFull()
-		d, _ = c.TakeDamage()
-	}
-	full := d.W >= c.W && d.H >= c.H
-	c.ClearDirty()
-	if !full {
-		c.SetRepaint(d)
-	}
-	app.Frame(now)
-	if !full {
-		c.ClearRepaint()
-	}
-	c.TakeDamage()
+// Present clips the first pass to the widget under the finger
+// from the previous frame's hit map, draws the damaged region
+// once more after a tap, and flushes only what changed.
+if err := c.Present(&app, &app.Ptr, now, &display); err != nil {
+	logf("rp9ux: flush failed")
 }
 ```
 
-On the 320x240 tutorial in rp2350sim, a button tap used to add about 650 ms
-of emulator wall time; it now adds about 50 ms, because only the button is
-drawn and sent. A page change still repaints the screen once.
+`Hit`, `SetRepaint`, `Damage`, `TakeDamage` and `Flush` stay public for a firmware that needs its own frame pacing. On the 320x240 tutorial in rp2350sim, a button tap used to add about 650 ms of emulator wall time; it now adds about 50 ms, because only the button is drawn and sent. A page change still repaints the screen once.
 

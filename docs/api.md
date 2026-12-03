@@ -389,6 +389,21 @@ func (*Canvas) PopClip()
 PopClip restores the previous clip rectangle.
 
 ```go
+func (*Canvas) Present(app Framer, p *Pointer, now uint32, s BitmapSink) error
+```
+
+Present paints one interactive frame and flushes it to the display.
+
+It performs the redraw bookkeeping every firmware would otherwise repeat:
+the first pass is clipped to the widget under the pointer using the previous
+frame's hit map, and when a widget changed or consumed a tap the damaged
+rectangle is drawn once more before only that region is flushed. A page,
+theme or modal change calls DamageFull and the second pass covers the screen.
+
+The caller still owns touch sampling and frame pacing; call Present when a
+frame is due. p may be nil for a display with no pointer.
+
+```go
 func (*Canvas) PushClip(r Rect)
 ```
 
@@ -771,6 +786,11 @@ func (Font) Scaled(k int16) Font
 
 Scaled returns the font k times larger. Pair it with Metrics.Scaled so a 7"
 panel gets the same layout as a 2" one, twice the size.
+
+### type Framer
+
+Framer is an app that can paint one frame. Both the tutorial and the
+example firmwares satisfy it with their Frame(now uint32) method.
 
 ### type KeyEvent
 

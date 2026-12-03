@@ -119,45 +119,13 @@ func main() {
 			lastFrame = time.Now()
 			needFrame = false
 			//doc:begin repaint
-			// Clip the frame to the widget under the finger, using the
-			// previous frame's hit map: a press or a tap then draws one
-			// control, not the whole screen.
-			hit, clipped := c.HitAt(app.Ptr.X, app.Ptr.Y)
-			if clipped {
-				c.SetRepaint(hit)
-			}
-			app.Frame(now)
-			if clipped {
-				c.ClearRepaint()
-			}
-			// A tap changes state after the widget drew it, so draw the
-			// damaged rectangle once more. A page or theme change asks for
-			// the whole screen instead.
-			d, damaged := c.TakeDamage()
-			tapped := app.Ptr.TapConsumed()
-			if tapped {
-				app.Ptr.ClearTapConsumed()
-			}
-			if damaged || tapped {
-				if !damaged {
-					c.DamageFull()
-					d, _ = c.TakeDamage()
-				}
-				full := d.W >= c.W && d.H >= c.H
-				c.ClearDirty()
-				if !full {
-					c.SetRepaint(d)
-				}
-				app.Frame(now)
-				if !full {
-					c.ClearRepaint()
-				}
-				c.TakeDamage()
-			}
-			//doc:end repaint
-			if err := c.Flush(&display); err != nil {
+			// Present clips the first pass to the widget under the finger
+			// from the previous frame's hit map, draws the damaged region
+			// once more after a tap, and flushes only what changed.
+			if err := c.Present(&app, &app.Ptr, now, &display); err != nil {
 				logf("rp9ux: flush failed")
 			}
+			//doc:end repaint
 		}
 		time.Sleep(20 * time.Millisecond)
 	}

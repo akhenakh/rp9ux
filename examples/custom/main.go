@@ -114,39 +114,7 @@ func main() {
 			lastFrame = time.Now()
 			needFrame = false
 
-			// Clip the frame to the widget under the finger, using the
-			// previous frame's hit map, then draw the whole frame again for
-			// whatever the tap or drag changed.
-			hit, clipped := c.HitAt(app.Ptr.X, app.Ptr.Y)
-			if clipped {
-				c.SetRepaint(hit)
-			}
-			app.Frame(now)
-			if clipped {
-				c.ClearRepaint()
-			}
-			d, damaged := c.TakeDamage()
-			tapped := app.Ptr.TapConsumed()
-			if tapped {
-				app.Ptr.ClearTapConsumed()
-			}
-			if damaged || tapped {
-				if !damaged {
-					c.DamageFull()
-					d, _ = c.TakeDamage()
-				}
-				full := d.W >= c.W && d.H >= c.H
-				c.ClearDirty()
-				if !full {
-					c.SetRepaint(d)
-				}
-				app.Frame(now)
-				if !full {
-					c.ClearRepaint()
-				}
-				c.TakeDamage()
-			}
-			if err := c.Flush(&display); err != nil {
+			if err := c.Present(&app, &app.Ptr, now, &display); err != nil {
 				logf("rp9ux: flush failed")
 			}
 		}

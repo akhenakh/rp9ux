@@ -142,36 +142,7 @@ func main() {
 			lastFrame = time.Now()
 			needFrame = false
 
-			hit, clipped := c.HitAt(a.Ptr.X, a.Ptr.Y)
-			if clipped {
-				c.SetRepaint(hit)
-			}
-			a.Frame(now)
-			if clipped {
-				c.ClearRepaint()
-			}
-			d, damaged := c.TakeDamage()
-			tapped := a.Ptr.TapConsumed()
-			if tapped {
-				a.Ptr.ClearTapConsumed()
-			}
-			if damaged || tapped {
-				if !damaged {
-					c.DamageFull()
-					d, _ = c.TakeDamage()
-				}
-				full := d.W >= c.W && d.H >= c.H
-				c.ClearDirty()
-				if !full {
-					c.SetRepaint(d)
-				}
-				a.Frame(now)
-				if !full {
-					c.ClearRepaint()
-				}
-				c.TakeDamage()
-			}
-			if err := c.Flush(&display); err != nil {
+			if err := c.Present(&a, &a.Ptr, now, &display); err != nil {
 				logf("rp9ux: flush failed")
 			}
 		}

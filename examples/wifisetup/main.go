@@ -194,38 +194,7 @@ func main() {
 		if needFrame && time.Since(lastFrame) >= 30*time.Millisecond {
 			lastFrame = time.Now()
 			needFrame = false
-			// Clip the first pass to the widget under the finger.
-			hit, clipped := c.HitAt(ui.Ptr.X, ui.Ptr.Y)
-			if clipped {
-				c.SetRepaint(hit)
-			}
-			ui.Frame(now)
-			if clipped {
-				c.ClearRepaint()
-			}
-			// Draw the damaged rectangle again so the tap's new state shows.
-			d, damaged := c.TakeDamage()
-			tapped := ui.Ptr.TapConsumed()
-			if tapped {
-				ui.Ptr.ClearTapConsumed()
-			}
-			if damaged || tapped {
-				if !damaged {
-					c.DamageFull()
-					d, _ = c.TakeDamage()
-				}
-				full := d.W >= c.W && d.H >= c.H
-				c.ClearDirty()
-				if !full {
-					c.SetRepaint(d)
-				}
-				ui.Frame(now)
-				if !full {
-					c.ClearRepaint()
-				}
-				c.TakeDamage()
-			}
-			if err := c.Flush(&display); err != nil {
+			if err := c.Present(&ui, &ui.Ptr, now, &display); err != nil {
 				logf("rp9ux: flush failed")
 			}
 		}
