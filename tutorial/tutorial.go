@@ -31,6 +31,7 @@ const (
 	PageLists
 	PageIcons
 	PageDialogs
+	PageScaling
 	NumPages
 )
 
@@ -70,6 +71,9 @@ type App struct {
 	ScrollB float32
 	ScrollC float32
 	ScrollV float32
+
+	// Scaling page.
+	Remember bool
 
 	// Dialogs page: which modal is up.
 	Centered   bool
@@ -126,7 +130,12 @@ func (a *App) statusText() string {
 	if a.statusPage != a.Page || a.statusTheme != a.ThemeIdx || a.status == "" {
 		a.statusPage = a.Page
 		a.statusTheme = a.ThemeIdx
-		a.status = ThemeName(a.ThemeIdx) + " · " + rp9ux.Itoa(int(a.Page)+1) + "/" + rp9ux.Itoa(int(NumPages))
+		scale := rp9ux.Itoa(int(a.C.Scale)) + "x"
+		if a.C.Bold {
+			scale += " bold"
+		}
+		a.status = ThemeName(a.ThemeIdx) + " · " + rp9ux.Itoa(int(a.Page)+1) + "/" +
+			rp9ux.Itoa(int(NumPages)) + " · " + scale
 	}
 	return a.status
 }
@@ -185,6 +194,8 @@ func (a *App) Frame(now uint32) {
 		a.pageIcons()
 	case PageDialogs:
 		a.pageDialogs()
+	case PageScaling:
+		a.pageScaling()
 	}
 }
 
@@ -663,3 +674,30 @@ func (a *App) drawFullscreen() {
 
 // Touch feeds one touch sample.
 func (a *App) Touch(x, y int16, down bool) { a.Ptr.Update(x, y, down) }
+
+// pageScaling is a density check: the same card rendered at 1x, 1x bold and
+// 2x by the docs generator, so a panel can be judged before a product build.
+func (a *App) pageScaling() {
+	c := a.C
+	m := c.M
+	l := c.Flow(a.body(), &a.Ptr)
+
+	//doc:begin scaling
+	// If this text is hard to read on the panel, initialize the canvas with
+	// Options{Bold: true} or a larger Scale. Bold thickens body text and
+	// widens its advance by one pixel, with no extra font table; Scale grows
+	// metrics and fonts together, for a physically larger panel.
+	l.Caption("Density check")
+	l.Paragraph("If this text is hard to read, initialize the canvas with Options{Bold: true} or a larger Scale. Bold thickens the text without shrinking the layout.")
+	l.Field("glenda", rp9ux.FieldOpts{Sel0: -1, Caret: -1})
+	l.Row(m.CheckSize)
+	if l.Checkbox("Remember", a.Remember, false) {
+		a.Remember = !a.Remember
+	}
+	l.End()
+	l.Row(m.ButtonH)
+	l.ButtonState("Cancel", rp9ux.ButtonNormal)
+	l.ButtonState("OK", rp9ux.ButtonDefault)
+	l.End()
+	//doc:end scaling
+}

@@ -74,8 +74,9 @@ var shots = []shot{
 	{name: "light", page: tutorial.PageButtons},
 	{name: "dark", page: tutorial.PageButtons, theme: 1},
 	{name: "mono", page: tutorial.PageButtons, theme: 2},
-	{name: "bold", page: tutorial.PageButtons, opts: rp9ux.Options{Bold: true}},
-	{name: "scale2", page: tutorial.PageButtons, w: 800, h: 480},
+	{name: "scale1", page: tutorial.PageScaling},
+	{name: "scale-bold", page: tutorial.PageScaling, opts: rp9ux.Options{Bold: true}},
+	{name: "scale2", page: tutorial.PageScaling, w: 800, h: 480},
 }
 
 // Generate writes the manual and its screenshots into dir.
@@ -316,6 +317,7 @@ func validateMarkers() error {
 		{"tutorial/tutorial.go", "dialogs"},
 		{"tutorial/tutorial.go", "message"},
 		{"tutorial/tutorial.go", "fullscreen"},
+		{"tutorial/tutorial.go", "scaling"},
 		{filepath.Join("examples", "tutorial", "main.go"), "repaint"},
 		{"wifiui/wifiui.go", "wifi-list"},
 		{"wifiui/wifiui.go", "wifi-field"},
@@ -407,21 +409,40 @@ thickens the body, small and mono faces at the same size. Both are free at run
 time: the glyph table is shared, and bold only changes the advance and the
 emboldening flag.
 
+The tutorial's last page is a density card, rendered here three ways.
+
 ` + "```go" + `
 var c rp9ux.Canvas
+c.InitWith(320, 240, fb[:], band[:], rp9ux.Options{})
+
+// The same panel with the text emboldened at no layout cost:
 c.InitWith(320, 240, fb[:], band[:], rp9ux.Options{Bold: true})
 
-// Or let the panel size pick the scale, and make the text heavier:
-big := rp9ux.NewWith(800, 480, rp9ux.Options{Bold: true})
+// A physically larger panel: let the size pick scale 2.
+big := rp9ux.NewWith(800, 480, rp9ux.Options{})
 ` + "```" + `
 
-![Bold body text at 320x240](img/bold.png)
+**Scale 1, regular** — a 2" 320x240 panel:
 
-A small, dense 2" panel is usually better served by ` + "`Bold`" + ` at scale 1 than by
-scale 2, which halves the logical screen; a 7" panel wants scale 2. Scale may
-be set explicitly from 1 to 4.
+![Scale 1](img/scale1.png)
 
-![The same page at 2x](img/scale2.png)
+**Scale 1, bold** — same layout, heavier text and one more pixel of advance:
+
+![Scale 1, bold](img/scale-bold.png)
+
+**Scale 2** — an 800x480 panel; metrics and fonts double together:
+
+![Scale 2](img/scale2.png)
+
+A small, dense panel is usually better served by ` + "`Bold`" + ` at scale 1 than by
+scale 2, which halves the logical screen; a physically larger panel wants
+scale 2. Scale may be set explicitly from 1 to 4.
+
+The card itself:
+
+` + "```go" + `
+` + code("scaling") + `
+` + "```" + `
 `)
 	return b.String()
 }

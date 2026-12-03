@@ -65,6 +65,9 @@ type Canvas struct {
 	// 2 for an 800x480 one. Metrics and fonts are already scaled by it.
 	Scale int16
 
+	// Bold reports whether the body, small and mono faces are emboldened.
+	Bold bool
+
 	// M holds the pixel sizes the widgets draw with.
 	M Metrics
 
@@ -170,6 +173,7 @@ func (c *Canvas) InitWith(w, h int16, pix, band []uint8, o Options) bool {
 		k = 1
 	}
 	c.W, c.H, c.Scale = w, h, k
+	c.Bold = o.Bold
 	c.M = DefaultMetrics().Scaled(k)
 	c.fs = fontSets[k-1]
 	if o.Bold {
