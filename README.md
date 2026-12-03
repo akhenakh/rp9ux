@@ -27,6 +27,8 @@ framebuffer that flushes only what changed.
 
 ![The tutorial app](docs/img/buttons.png)
 
+See it live in your browser using the [rp2350sim wasm](https://akhenakh.github.io/rp2350sim/demo/?board=touch-lcd2&fw=firmware/rp9ux-tutorial.elf&tab=lcd).
+
 ## Why it fits a microcontroller
 
 - **4 bits per pixel.** 38,400 bytes for 320x240, and the theme is a 16-entry
