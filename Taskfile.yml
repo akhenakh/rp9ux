@@ -7,18 +7,20 @@ vars:
   SIM: rp2350sim
   TUTORIAL: '{{.BUILD}}/tutorial.elf'
   WIFI: '{{.BUILD}}/wifisetup.elf'
+  CUSTOM: '{{.BUILD}}/custom.elf'
 
 tasks:
   default:
-    desc: Build both example firmwares
+    desc: Build the example firmwares
     cmds:
       - task: build
 
   build:
-    desc: Build the tutorial and Wi-Fi setup firmwares
+    desc: Build the tutorial, Wi-Fi setup and custom widget firmwares
     cmds:
       - task: build:tutorial
       - task: build:wifi
+      - task: build:custom
 
   build:tutorial:
     desc: Build the tutorial app for the Touch-LCD-2
@@ -49,6 +51,21 @@ tasks:
     cmds:
       - mkdir -p ../../{{.BUILD}}
       - '{{.TINYGO}} build -target={{.TARGET}} -o ../../{{.WIFI}} .'
+
+  build:custom:
+    desc: Build the custom widget example for the Touch-LCD-2
+    dir: examples/custom
+    sources:
+      - main.go
+      - go.mod
+      - go.sum
+      - '../../*.go'
+      - '../../custom/*.go'
+    generates:
+      - '../../{{.CUSTOM}}'
+    cmds:
+      - mkdir -p ../../{{.BUILD}}
+      - '{{.TINYGO}} build -target={{.TARGET}} -o ../../{{.CUSTOM}} .'
 
   test:
     desc: Run the host tests, including the docs freshness check
@@ -99,6 +116,12 @@ tasks:
         -touch 10,280 -touch-at 800ms -touch-hold 300ms
         -lcd-png {{.BUILD}}/lcd-wifi.png
 
+  run:custom:
+    desc: Run the custom widget example headlessly and export the panel
+    deps: [build:custom]
+    cmds:
+      - '{{.SIM}} -fw {{.CUSTOM}} -seconds 2 -touch-lcd2 -lcd-png {{.BUILD}}/custom.png'
+
   ui:
     desc: Open the emulator UI on the Touch-LCD-2 tutorial
     deps: [build:tutorial]
@@ -119,17 +142,27 @@ tasks:
         RP2350SIM_BOARDS=examples/wifisetup/boards.yaml
         rp2350sim-ui --board pico2w-touch --tab lcd {{.WIFI}}
 
+  ui:custom:
+    desc: Open the emulator UI on the custom widget example
+    deps: [build:custom]
+    cmds:
+      - 'rp2350sim-ui --board touch-lcd2 --tab lcd {{.CUSTOM}}'
+
   size:
-    desc: Report flash and RAM for both firmwares
+    desc: Report flash and RAM for the example firmwares
     deps: [build]
     cmds:
-      - ls -lh {{.TUTORIAL}} {{.WIFI}}
+      - ls -lh {{.TUTORIAL}} {{.WIFI}} {{.CUSTOM}}
       - 'cd examples/tutorial && {{.TINYGO}} build -target={{.TARGET}} -size=short -o /dev/null .'
       - 'cd examples/wifisetup && {{.TINYGO}} build -target={{.TARGET}} -size=short -o /dev/null .'
+      - 'cd examples/custom && {{.TINYGO}} build -target={{.TARGET}} -size=short -o /dev/null .'
 
   allocs:
-    desc: List heap allocation sites in the library and the tutorial
+    desc: List heap allocation sites in the library and the examples
     cmds:
       - >-
         cd examples/tutorial && {{.TINYGO}} build -target={{.TARGET}}
         -print-allocs="github.com/akhenakh/rp9ux|.*tutorial.*" -o /dev/null .
+      - >-
+        cd examples/custom && {{.TINYGO}} build -target={{.TARGET}}
+        -print-allocs="github.com/akhenakh/rp9ux|.*custom.*" -o /dev/null .

@@ -170,6 +170,7 @@ source.
 | page | contents |
 |---|---|
 | [Widgets](docs/widgets.md) | buttons, choices, fields, gauges, scroll bars, lists |
+| [Custom widget](docs/custom.md) | drawing an interactive control by hand |
 | [Keyboard](docs/keyboard.md) | the on-screen keyboard and text editing |
 | [Dialogs](docs/dialogs.md) | message boxes and fullscreen modals |
 | [Icons](docs/icons.md) | the shipped art |
@@ -193,6 +194,20 @@ these pages, and the same firmware runs on the Waveshare RP2350-Touch-LCD-2.
 ```sh
 task run                     # headless, exports build/tutorial.png
 task ui                      # desktop UI on the touch-lcd2 board
+```
+
+### Custom widget — `examples/custom`
+
+A rotary dial drawn with the Canvas primitives instead of a shipped widget:
+ticks, an arc, a needle and a value readout, dragged by touch. It stays inside a
+`Flow` through `Reserve`, registers its own hit rectangle and reports a value
+the app owns, so it follows the same theme and repaint rules as the built-ins.
+
+![A hand-drawn dial](docs/img/custom.png)
+
+```sh
+task run:custom           # headless, exports build/custom.png
+task ui:custom            # desktop UI on the touch-lcd2 board
 ```
 
 ### Wi-Fi setup — `examples/wifisetup`

@@ -25,6 +25,7 @@ import (
 	"strings"
 
 	"github.com/akhenakh/rp9ux"
+	"github.com/akhenakh/rp9ux/custom"
 	"github.com/akhenakh/rp9ux/tutorial"
 	"github.com/akhenakh/rp9ux/wifiui"
 )
@@ -98,6 +99,9 @@ func Generate(dir string) error {
 			return fmt.Errorf("render %s: %w", s.name, err)
 		}
 	}
+	if err := renderCustom(filepath.Join(imgDir, "custom.png")); err != nil {
+		return fmt.Errorf("render custom: %w", err)
+	}
 
 	pages := []struct {
 		name string
@@ -105,6 +109,7 @@ func Generate(dir string) error {
 	}{
 		{"index.md", indexPage()},
 		{"widgets.md", widgetsPage()},
+		{"custom.md", customPage()},
 		{"keyboard.md", keyboardPage()},
 		{"dialogs.md", dialogsPage()},
 		{"icons.md", iconsPage()},
@@ -195,6 +200,13 @@ func renderWifi(path string, setup func(*wifiui.App)) error {
 	if setup != nil {
 		setup(a)
 	}
+	a.Frame(1000)
+	return encodePNG(c, path)
+}
+
+func renderCustom(path string) error {
+	c := rp9ux.New(320, 240)
+	a := custom.New(c)
 	a.Frame(1000)
 	return encodePNG(c, path)
 }
@@ -318,6 +330,8 @@ func validateMarkers() error {
 		{"tutorial/tutorial.go", "message"},
 		{"tutorial/tutorial.go", "fullscreen"},
 		{"tutorial/tutorial.go", "scaling"},
+		{"custom/custom.go", "custom-layout"},
+		{"custom/custom.go", "custom-dial"},
 		{filepath.Join("examples", "tutorial", "main.go"), "repaint"},
 		{"wifiui/wifiui.go", "wifi-list"},
 		{"wifiui/wifiui.go", "wifi-field"},
@@ -352,6 +366,7 @@ from the library.
 ## Pages
 
 - [Widgets](widgets.md) — buttons, choices, fields, gauges, scroll bars, lists
+- [Custom widget](custom.md) — drawing an interactive control by hand
 - [Keyboard and text](keyboard.md) — the on-screen keyboard and ` + "`TextEdit`" + `
 - [Dialogs](dialogs.md) — message boxes and fullscreen modals
 - [Icons and glyphs](icons.md) — the shipped art
@@ -479,6 +494,39 @@ func widgetsPage() string {
 	b.WriteString("## Redraw\n\nA full frame paints the whole interface, but a tap changes one control. Every\nframe records its interactive rectangles (`Canvas.Hit`, which `Flow` does for\neach widget). The firmware looks up the rectangle under the finger, clips the\nframe to it with `SetRepaint`, and widgets outside it skip drawing entirely, so\na press or a tap redraws one control. Widgets also record the rectangle they\nchanged with `Canvas.Damage`; the firmware skips the transition frame's flush\nand draws the damaged region once more. A page, theme or modal change calls\n`DamageFull` and repaints the screen.\n\n")
 	b.WriteString("```go\n" + codeIn(filepath.Join("examples", "tutorial", "main.go"), "repaint") + "\n```\n\n")
 	b.WriteString("On the 320x240 tutorial in rp2350sim, a button tap used to add about 650 ms\nof emulator wall time; it now adds about 50 ms, because only the button is\ndrawn and sent. A page change still repaints the screen once.\n\n")
+	return b.String()
+}
+
+func customPage() string {
+	var b strings.Builder
+	b.WriteString(header)
+	b.WriteString(`# Custom widgets
+
+A widget is not a special kind of object: it is a rectangle drawn with Canvas
+primitives, a hit rectangle registered with ` + "`Hit`" + `, and a value returned to the
+app. The ` + "`custom`" + ` package behind ` + "`examples/custom`" + ` draws a rotary dial this
+way, with no state inside the widget.
+
+![A hand-drawn dial](img/custom.png)
+
+## Joining a flow
+
+` + "`Flow.Reserve`" + ` places an arbitrary box and advances the cursor. The app paints
+inside it, then assigns the value the widget returns.
+
+` + "```go\n" + codeIn("custom/custom.go", "custom-layout") + "\n```\n\n")
+
+	b.WriteString(`## Drawing and hit testing
+
+The dial is arcs and ticks made from ` + "`FillRect`" + ` and ` + "`Line`" + `, a ` + "`RoundRect`" + ` face, and
+text drawn with ` + "`DrawInt`" + ` so the frame allocates nothing. It asks the canvas for
+theme roles rather than colours, so it follows the light, dark and mono themes.
+While a finger is down it picks the closest point on the arc and records only
+its own rectangle with ` + "`Damage`" + `.
+
+` + "```go\n" + codeIn("custom/custom.go", "custom-dial") + "\n```\n\n")
+
+	b.WriteString("Run it on the Touch-LCD-2 board with `task ui:custom`, or headlessly with `task run:custom`. The firmware uses the same repaint loop as the [tutorial](widgets.md#redraw).\n")
 	return b.String()
 }
 
