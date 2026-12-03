@@ -167,3 +167,63 @@ func TestListSelection(t *testing.T) {
 		t.Fatalf("list selection = %d, want 2", a.ListSel)
 	}
 }
+
+// step mimics the firmware loop: clip the frame to the widget under the
+// finger, draw, then repaint any damage.
+func step(a *App, c *rp9ux.Canvas, x, y int16, down bool, now uint32) {
+	a.Touch(x, y, down)
+	hit, clipped := c.HitAt(a.Ptr.X, a.Ptr.Y)
+	if clipped {
+		c.SetRepaint(hit)
+	}
+	a.Frame(now)
+	if clipped {
+		c.ClearRepaint()
+	}
+	d, damaged := c.TakeDamage()
+	tapped := a.Ptr.TapConsumed()
+	if tapped {
+		a.Ptr.ClearTapConsumed()
+	}
+	if damaged || tapped {
+		if !damaged {
+			c.DamageFull()
+			d, _ = c.TakeDamage()
+		}
+		full := d.W >= c.W && d.H >= c.H
+		c.ClearDirty()
+		if !full {
+			c.SetRepaint(d)
+		}
+		a.Frame(now + 1)
+		if !full {
+			c.ClearRepaint()
+		}
+		c.TakeDamage()
+	}
+}
+
+// TestRadioGroupRedrawsBoth taps the unselected radio and checks both dots:
+// the new one appears and the old one is repainted away.
+func TestRadioGroupRedrawsBoth(t *testing.T) {
+	a, c := newApp()
+	a.Page = PageChoices
+	a.Frame(0)
+	if a.Radio != 1 {
+		t.Fatalf("initial radio = %d, want 1", a.Radio)
+	}
+
+	step(a, c, 14, 78, true, 10)  // press Off
+	step(a, c, 14, 78, false, 11) // release Off
+	if a.Radio != 0 {
+		t.Fatalf("radio = %d, want 0", a.Radio)
+	}
+
+	ink := c.Role(rp9ux.RoleText)
+	if c.At(14, 78) != ink {
+		t.Fatal("Off radio has no dot after selection")
+	}
+	if c.At(54, 78) == ink {
+		t.Fatal("On radio still shows its dot")
+	}
+}

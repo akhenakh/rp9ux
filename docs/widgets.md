@@ -46,9 +46,8 @@ The label is part of the hit target. A disabled control greys its box and label.
 ![Check boxes and radio buttons](img/choices.png)
 
 ```go
-// A check box returns true when tapped. It does not know the app's
-// state, so the app flips its own field; the next frame draws the new
-// value. The whole label is part of the hit target.
+// A check box reports its own tap. Check boxes are independent, so only
+// the tapped one changes and only it needs a repaint.
 l.Caption("Check boxes")
 l.Row(m.CheckSize)
 if l.Checkbox("Off", a.CheckOff, false) {
@@ -57,20 +56,29 @@ if l.Checkbox("Off", a.CheckOff, false) {
 if l.Checkbox("On", a.CheckOn, false) {
 	a.CheckOn = !a.CheckOn
 }
-l.Checkbox("Disabled", true, true) // disabled still draws its value
+l.Checkbox("Disabled", true, true)
 l.End()
 
-// Radios are the same shape: the app owns which one is selected.
+// Radios are one group: choosing one clears the previously selected
+// button, so a tap must repaint the whole group, not just the new dot.
 l.Caption("Radio buttons")
+radioTop := l.CursorY()
+changed := false
 l.Row(m.RadioSize)
 if l.Radio("Off", a.Radio == 0, false) {
 	a.Radio = 0
+	changed = true
 }
 if l.Radio("On", a.Radio == 1, false) {
 	a.Radio = 1
+	changed = true
 }
 l.Radio("Disabled", false, true)
 l.End()
+if changed {
+	c.Damage(rp9ux.R(m.DialogMargin, radioTop,
+		c.W-2*m.DialogMargin, l.CursorY()-radioTop))
+}
 ```
 
 ## Text fields
