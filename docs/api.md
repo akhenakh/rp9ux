@@ -442,6 +442,15 @@ ScrollBar paints a 9/UX scroll bar. pos is the thumb position in 0..1; a
 negative pos means there is nothing to scroll, and an inactive bar is blank.
 
 ```go
+func (*Canvas) ScrollBarTouch(r Rect, vertical bool, pos float32, active bool, p *Pointer) float32
+```
+
+ScrollBarTouch paints a 9/UX scroll bar and lets the finger work it: an
+arrow tap steps by 1/8, a tap on the track pages by 1/4, and a drag moves
+the thumb to follow the finger. It returns the new thumb position; a
+negative pos (nothing to scroll) and an inactive bar are not interactive.
+
+```go
 func (*Canvas) Separator(x, y, w int16)
 ```
 
@@ -677,16 +686,18 @@ func (*Flow) Rule()
 Rule places a one pixel horizontal rule.
 
 ```go
-func (*Flow) ScrollBarH(w int16, pos float32, active bool)
+func (*Flow) ScrollBarH(w int16, pos float32, active bool) (float32, bool)
 ```
 
-ScrollBarH places a horizontal scroll bar.
+ScrollBarH places a horizontal scroll bar and lets the finger work it. It
+returns the new position and whether it changed.
 
 ```go
-func (*Flow) ScrollBarV(h int16, pos float32, active bool)
+func (*Flow) ScrollBarV(h int16, pos float32, active bool) (float32, bool)
 ```
 
-ScrollBarV places a vertical scroll bar.
+ScrollBarV places a vertical scroll bar and lets the finger work it. It
+returns the new position and whether it changed.
 
 ```go
 func (*Flow) Space(n int16)

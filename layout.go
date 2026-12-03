@@ -349,20 +349,34 @@ func (f *Flow) Bar(w int16, frac float32, col Color) {
 	}
 }
 
-// ScrollBarH places a horizontal scroll bar.
-func (f *Flow) ScrollBarH(w int16, pos float32, active bool) {
+// ScrollBarH places a horizontal scroll bar and lets the finger work it. It
+// returns the new position and whether it changed.
+func (f *Flow) ScrollBarH(w int16, pos float32, active bool) (float32, bool) {
 	r := f.place(w, f.c.M.ScrollW)
-	if !f.c.Clipped(r) {
-		f.c.ScrollBar(r.X, r.Y, r.W, false, pos, active)
+	f.c.Hit(r)
+	if f.c.Clipped(r) {
+		return pos, false
 	}
+	np := f.c.ScrollBarTouch(r, false, pos, active, f.p)
+	if np != pos {
+		f.c.Damage(r)
+	}
+	return np, np != pos
 }
 
-// ScrollBarV places a vertical scroll bar.
-func (f *Flow) ScrollBarV(h int16, pos float32, active bool) {
+// ScrollBarV places a vertical scroll bar and lets the finger work it. It
+// returns the new position and whether it changed.
+func (f *Flow) ScrollBarV(h int16, pos float32, active bool) (float32, bool) {
 	r := f.place(f.c.M.ScrollW, h)
-	if !f.c.Clipped(r) {
-		f.c.ScrollBar(r.X, r.Y, r.H, true, pos, active)
+	f.c.Hit(r)
+	if f.c.Clipped(r) {
+		return pos, false
 	}
+	np := f.c.ScrollBarTouch(r, true, pos, active, f.p)
+	if np != pos {
+		f.c.Damage(r)
+	}
+	return np, np != pos
 }
 
 // Reserve places an arbitrary w*h box at the cursor and returns it, for custom

@@ -227,3 +227,69 @@ func TestRadioGroupRedrawsBoth(t *testing.T) {
 		t.Fatal("On radio still shows its dot")
 	}
 }
+
+// TestScrollBarArrows taps the right arrow of the first scroll bar: the
+// position steps by 1/8 and the bar repaints.
+func TestScrollBarArrows(t *testing.T) {
+	a, c := newApp()
+	a.Page = PageScroll
+	a.Frame(0)
+	start := a.ScrollA
+	if start != 0.3 {
+		t.Fatalf("start = %v", start)
+	}
+	step(a, c, 288, 47, true, 10)  // right arrow of bar A
+	step(a, c, 288, 47, false, 11) // release
+	want := float32(0.425)
+	if a.ScrollA != want {
+		t.Fatalf("pos = %v, want %v", a.ScrollA, want)
+	}
+	// The still-inactive bar must not move.
+	inactive := a.ScrollC
+	step(a, c, 288, 83, true, 12)
+	step(a, c, 288, 83, false, 13)
+	if a.ScrollC != inactive {
+		t.Fatalf("inactive bar moved to %v", a.ScrollC)
+	}
+}
+
+// TestScrollBarTrackPages taps the track past the thumb: a page step.
+func TestScrollBarTrackPages(t *testing.T) {
+	a, c := newApp()
+	a.Page = PageScroll
+	a.Frame(0)
+	// Bar A: thumb covers x 58..190 at pos 0.3; tap the track after it.
+	step(a, c, 250, 47, true, 10)
+	step(a, c, 250, 47, false, 11)
+	if a.ScrollA != 0.55 {
+		t.Fatalf("pos = %v, want 0.55", a.ScrollA)
+	}
+}
+
+// TestScrollBarDrag moves a finger along the bar: the thumb follows.
+func TestScrollBarDrag(t *testing.T) {
+	a, _ := newApp()
+	a.Page = PageScroll
+	a.Frame(0)
+	a.Touch(100, 47, true)
+	a.Frame(10)
+	a.Touch(200, 47, true)
+	a.Frame(11)
+	a.Touch(200, 47, false)
+	a.Frame(12)
+	if a.ScrollA < 0.8 || a.ScrollA > 0.95 {
+		t.Fatalf("pos = %v, want about 0.87", a.ScrollA)
+	}
+}
+
+// TestVerticalScrollArrow taps the bottom arrow of the vertical bar.
+func TestVerticalScrollArrow(t *testing.T) {
+	a, c := newApp()
+	a.Page = PageScroll
+	a.Frame(0)
+	step(a, c, 306, 153, true, 10)
+	step(a, c, 306, 153, false, 11)
+	if a.ScrollV != 0.375 {
+		t.Fatalf("vertical pos = %v, want 0.375", a.ScrollV)
+	}
+}

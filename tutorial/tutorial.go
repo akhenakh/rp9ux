@@ -65,6 +65,12 @@ type App struct {
 	ListSel   int
 	ListFirst int
 
+	// Scroll page: thumb positions, owned by the app.
+	ScrollA float32
+	ScrollB float32
+	ScrollC float32
+	ScrollV float32
+
 	// Dialogs page: which modal is up.
 	Centered   bool
 	Fullscreen bool
@@ -94,6 +100,10 @@ func Init(a *App, c *rp9ux.Canvas) {
 		CheckOn:      true,
 		Radio:        1,
 		Text:         rp9ux.TextEdit{Text: "glenda", Caret: 6, Limit: 24},
+		ScrollA:      0.3,
+		ScrollB:      0.3,
+		ScrollC:      0.3,
+		ScrollV:      0.25,
 		themeApplied: 0,
 		statusPage:   -1,
 		statusTheme:  -1,
@@ -411,21 +421,27 @@ func (a *App) pageScroll() {
 	l := c.Flow(a.body(), &a.Ptr)
 
 	//doc:begin scroll
-	// pos is the thumb position in 0..1. A negative pos means there is
-	// nothing to scroll: the bar is paper with grey arrows. An inactive bar
-	// (last argument false) is blank, as in an unfocused 9/UX window.
+	// pos is the thumb position 0..1, or negative when there is nothing to
+	// scroll. The call works the bar and returns the position the finger
+	// chose: arrows step by 1/8, a track tap pages by 1/4, a drag follows.
 	bw := a.content.W - 2*m.DialogMargin - m.ScrollW - m.ControlGap
 	l.Caption("Scroll bars")
-	l.ScrollBarH(bw, 0.3, true)
-	l.ScrollBarH(bw, -1, true)
-	l.ScrollBarH(bw, 0.3, false)
+	a.ScrollA, _ = l.ScrollBarH(bw, a.ScrollA, true)
+	a.ScrollB, _ = l.ScrollBarH(bw, -1, true)
+	a.ScrollC, _ = l.ScrollBarH(bw, a.ScrollC, false)
 	//doc:end scroll
 
 	//doc:begin scrollv
-	// A vertical bar is placed by hand at the right edge: the flow is a
-	// column, so the bar does not take part in its width.
+	// The same interaction, placed by hand at the right edge.
 	vh := a.content.H - 2*m.DialogMargin - 3*(m.ScrollW+m.ControlGap)
-	c.ScrollBar(c.W-m.DialogMargin-m.ScrollW, a.content.Y+m.DialogMargin, vh, true, 0.25, true)
+	vr := rp9ux.R(c.W-m.DialogMargin-m.ScrollW, a.content.Y+m.DialogMargin, m.ScrollW, vh)
+	c.Hit(vr)
+	if !c.Clipped(vr) {
+		if np := c.ScrollBarTouch(vr, true, a.ScrollV, true, &a.Ptr); np != a.ScrollV {
+			a.ScrollV = np
+			c.Damage(vr)
+		}
+	}
 	//doc:end scrollv
 
 	// Gauges: a fixed label column keeps the bars aligned.

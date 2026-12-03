@@ -362,6 +362,102 @@ func (c *Canvas) ScrollBar(x, y, length int16, vertical bool, pos float32, activ
 	}
 }
 
+// ScrollBarTouch paints a 9/UX scroll bar and lets the finger work it: an
+// arrow tap steps by 1/8, a tap on the track pages by 1/4, and a drag moves
+// the thumb to follow the finger. It returns the new thumb position; a
+// negative pos (nothing to scroll) and an inactive bar are not interactive.
+func (c *Canvas) ScrollBarTouch(r Rect, vertical bool, pos float32, active bool, p *Pointer) float32 {
+	length := r.W
+	if vertical {
+		length = r.H
+	}
+	thick := c.M.ScrollW
+	if !active || pos < 0 || length < 3*thick || p == nil {
+		c.ScrollBar(r.X, r.Y, length, vertical, pos, active)
+		return pos
+	}
+	if pos > 1 {
+		pos = 1
+	}
+
+	// Arrows at both ends.
+	first := R(r.X, r.Y, thick, thick)
+	last := first
+	if vertical {
+		last.Y = r.Y + r.H - thick
+	} else {
+		last.X = r.X + r.W - thick
+	}
+	if p.Tapped(first) {
+		pos -= 0.125
+	}
+	if p.Tapped(last) {
+		pos += 0.125
+	}
+
+	// The track either side of the thumb pages.
+	thumb, trackLen := c.scrollThumb(r, length, vertical, pos)
+	before, after := thumb, thumb
+	if vertical {
+		before.H = thumb.Y - (r.Y + thick - 1)
+		before.Y = r.Y + thick - 1
+		after.Y = thumb.Bottom()
+		after.H = r.Y + r.H - thick - after.Y
+	} else {
+		before.W = thumb.X - (r.X + thick - 1)
+		before.X = r.X + thick - 1
+		after.X = thumb.Right()
+		after.W = r.Right() - thick - after.X
+	}
+	if before.W > 0 && before.H > 0 && p.Tapped(before) {
+		pos -= 0.25
+	}
+	if after.W > 0 && after.H > 0 && p.Tapped(after) {
+		pos += 0.25
+	}
+
+	// A drag anywhere on the bar maps the finger onto the track.
+	if p.Down() && p.DownIn(r) && p.Moved() && trackLen > thumb.H && trackLen > thumb.W {
+		var f, start, span, size int16
+		if vertical {
+			f, start, span, size = p.Y, r.Y+thick-1, trackLen, thumb.H
+		} else {
+			f, start, span, size = p.X, r.X+thick-1, trackLen, thumb.W
+		}
+		if span > size {
+			pos = float32(f-start-size/2) / float32(span-size)
+		}
+	}
+
+	if pos < 0 {
+		pos = 0
+	}
+	if pos > 1 {
+		pos = 1
+	}
+	c.ScrollBar(r.X, r.Y, length, vertical, pos, active)
+	return pos
+}
+
+// scrollThumb returns the thumb rectangle for a bar and the length of its
+// track, so drawing and hit-testing agree.
+func (c *Canvas) scrollThumb(r Rect, length int16, vertical bool, pos float32) (Rect, int16) {
+	thick := c.M.ScrollW
+	trackLen := length - 2*thick + 2
+	size := c.M.ScrollThumbMin
+	if trackLen/2 > size {
+		size = trackLen / 2
+	}
+	if size > trackLen {
+		size = trackLen
+	}
+	off := int16(float32(trackLen-size) * pos)
+	if vertical {
+		return R(r.X, r.Y+thick-1+off, thick, size), trackLen
+	}
+	return R(r.X+thick-1+off, r.Y, size, thick), trackLen
+}
+
 // Separator paints a dotted grey rule.
 func (c *Canvas) Separator(x, y, w int16) {
 	for xx := x; xx < x+w; xx += 2 {

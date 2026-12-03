@@ -112,23 +112,29 @@ and a blank bar in an inactive view.
 ![Scroll bars](img/scroll.png)
 
 ```go
-// pos is the thumb position in 0..1. A negative pos means there is
-// nothing to scroll: the bar is paper with grey arrows. An inactive bar
-// (last argument false) is blank, as in an unfocused 9/UX window.
+// pos is the thumb position 0..1, or negative when there is nothing to
+// scroll. The call works the bar and returns the position the finger
+// chose: arrows step by 1/8, a track tap pages by 1/4, a drag follows.
 bw := a.content.W - 2*m.DialogMargin - m.ScrollW - m.ControlGap
 l.Caption("Scroll bars")
-l.ScrollBarH(bw, 0.3, true)
-l.ScrollBarH(bw, -1, true)
-l.ScrollBarH(bw, 0.3, false)
+a.ScrollA, _ = l.ScrollBarH(bw, a.ScrollA, true)
+a.ScrollB, _ = l.ScrollBarH(bw, -1, true)
+a.ScrollC, _ = l.ScrollBarH(bw, a.ScrollC, false)
 ```
 
 ## 
 
 ```go
-// A vertical bar is placed by hand at the right edge: the flow is a
-// column, so the bar does not take part in its width.
+// The same interaction, placed by hand at the right edge.
 vh := a.content.H - 2*m.DialogMargin - 3*(m.ScrollW+m.ControlGap)
-c.ScrollBar(c.W-m.DialogMargin-m.ScrollW, a.content.Y+m.DialogMargin, vh, true, 0.25, true)
+vr := rp9ux.R(c.W-m.DialogMargin-m.ScrollW, a.content.Y+m.DialogMargin, m.ScrollW, vh)
+c.Hit(vr)
+if !c.Clipped(vr) {
+	if np := c.ScrollBarTouch(vr, true, a.ScrollV, true, &a.Ptr); np != a.ScrollV {
+		a.ScrollV = np
+		c.Damage(vr)
+	}
+}
 ```
 
 ## Lists
