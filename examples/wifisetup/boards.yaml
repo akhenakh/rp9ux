@@ -1,0 +1,54 @@
+# A Pico 2 W wired to a Waveshare RP2350-Touch-LCD-2 panel.
+#
+# This file is the example's own board description, so it works with any
+# rp2350sim release instead of depending on a built-in board:
+#
+#   RP2350SIM_BOARDS=examples/wifisetup/boards.yaml rp2350sim-ui \
+#       --board pico2w-touch --tab lcd build/wifisetup.elf
+#
+#   rp2350sim -boards examples/wifisetup/boards.yaml -board pico2w-touch \
+#       -fw build/wifisetup.elf -seconds 12
+#
+# The radio is the Pico 2 W's CYW43439 at its gSPI pins; the panel and the
+# CST816D are the Touch-LCD-2 wiring. GP29 is the radio clock on a Pico 2 W,
+# so the touch interrupt is on GP14 instead (the model polls I2C anyway).
+
+boards:
+  - id: pico2w-touch
+    name: Raspberry Pi Pico 2 W + Touch-LCD-2
+    description: CYW43439 Wi-Fi setup · 320×240 ST7789 · CST816D touch · battery
+    scope: [18, 19]
+    logic:
+      uart: { tx: 0, rx: 1, baud: 115200 }
+      i2c: { sda: 12, scl: 13 }
+      spi: { bus: 0, sck: 18, mosi: 19, miso: 4, cs: 17 }
+    wifi:
+      kind: cyw43439
+      reg_on: 23
+      data: 24
+      cs: 25
+      clk: 29
+      mac: 02:11:22:33:44:55
+      ssid: rp2350sim
+      password: password
+    lcd:
+      spi: 0
+      cs: 17
+      dc: 16
+      rst: 20
+      width: 320
+      height: 240
+      rotation: 90
+      backlight: 15
+    touch:
+      bus: 0
+      addr: 0x15
+      int: 14
+      rst: 20
+      width: 240
+      height: 320
+      rotation: 90
+    battery:
+      pin: 28
+      divider: 3
+      volts: 3.9

@@ -1,0 +1,131 @@
+version: '3'
+
+vars:
+  TINYGO: tinygo
+  TARGET: pico2
+  BUILD: build
+  SIM: rp2350sim
+  TUTORIAL: '{{.BUILD}}/tutorial.elf'
+  WIFI: '{{.BUILD}}/wifisetup.elf'
+
+tasks:
+  default:
+    desc: Build both example firmwares
+    cmds:
+      - task: build
+
+  build:
+    desc: Build the tutorial and Wi-Fi setup firmwares
+    cmds:
+      - task: build:tutorial
+      - task: build:wifi
+
+  build:tutorial:
+    desc: Build the tutorial app for the Touch-LCD-2
+    dir: examples/tutorial
+    sources:
+      - main.go
+      - go.mod
+      - go.sum
+    generates:
+      - '../../{{.TUTORIAL}}'
+    cmds:
+      - mkdir -p ../../{{.BUILD}}
+      - '{{.TINYGO}} build -target={{.TARGET}} -o ../../{{.TUTORIAL}} .'
+
+  build:wifi:
+    desc: Build the Wi-Fi setup app for a Pico 2 W with a touch panel
+    dir: examples/wifisetup
+    sources:
+      - main.go
+      - go.mod
+      - go.sum
+    generates:
+      - '../../{{.WIFI}}'
+    cmds:
+      - mkdir -p ../../{{.BUILD}}
+      - '{{.TINYGO}} build -target={{.TARGET}} -o ../../{{.WIFI}} .'
+
+  test:
+    desc: Run the host tests, including the docs freshness check
+    cmds:
+      - go test ./...
+
+  vet:
+    desc: Vet the library, the UIs and the tools
+    cmds:
+      - go vet ./...
+
+  fmt:
+    desc: Format the Go sources
+    cmds:
+      - gofmt -l -w .
+
+  docs:
+    desc: Regenerate docs/ from the tutorial app
+    cmds:
+      - go run ./cmd/mkdocs
+
+  docs:check:
+    desc: Fail if docs/ is stale
+    cmds:
+      - go run ./cmd/mkdocs -check
+
+  run:
+    desc: Run the tutorial headlessly and export the panel
+    deps: [build:tutorial]
+    cmds:
+      - '{{.SIM}} -fw {{.TUTORIAL}} -seconds 2 -touch-lcd2 -lcd-png {{.BUILD}}/tutorial.png'
+
+  run:next:
+    desc: Run the tutorial, tap Next once, and export the choices page
+    deps: [build:tutorial]
+    cmds:
+      - >-
+        {{.SIM}} -fw {{.TUTORIAL}} -seconds 3 -touch-lcd2
+        -touch 10,290 -touch-at 600ms -touch-hold 250ms
+        -lcd-png {{.BUILD}}/tutorial-next.png
+
+  run:wifi:
+    desc: Join the virtual AP from the Wi-Fi setup app and export the result
+    deps: [build:wifi]
+    cmds:
+      - >-
+        {{.SIM}} -fw {{.WIFI}} -seconds 12 -touch-lcd2 -cyw43439
+        -touch 10,280 -touch-at 800ms -touch-hold 300ms
+        -lcd-png {{.BUILD}}/lcd-wifi.png
+
+  ui:
+    desc: Open the emulator UI on the Touch-LCD-2 tutorial
+    deps: [build:tutorial]
+    cmds:
+      - 'rp2350sim-ui --board touch-lcd2 --tab lcd {{.TUTORIAL}}'
+
+  ui:tutorial:
+    desc: Open the emulator UI on the tutorial (same as ui)
+    deps: [build:tutorial]
+    cmds:
+      - 'rp2350sim-ui --board touch-lcd2 --tab lcd {{.TUTORIAL}}'
+
+  ui:wifi:
+    desc: Open the emulator UI on the example's Pico 2 W + touch board
+    deps: [build:wifi]
+    cmds:
+      - >-
+        RP2350SIM_BOARDS=examples/wifisetup/boards.yaml
+        rp2350sim-ui --board pico2w-touch --tab lcd {{.WIFI}}
+
+  size:
+    desc: Report flash and RAM for both firmwares
+    deps: [build]
+    cmds:
+      - ls -lh {{.TUTORIAL}} {{.WIFI}}
+      - 'cd examples/tutorial && {{.TINYGO}} build -target={{.TARGET}} -size=short -o /dev/null .'
+      - 'cd examples/wifisetup && {{.TINYGO}} build -target={{.TARGET}} -size=short -o /dev/null .'
+
+  allocs:
+    desc: List heap allocation sites in the library and the tutorial
+    cmds:
+      - >-
+        cd examples/tutorial && {{.TINYGO}} build -target={{.TARGET}}
+        -print-allocs="github.com/akhenakh/rp9ux|.*tutorial.*" -o /dev/null .

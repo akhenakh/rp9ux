@@ -1,0 +1,8 @@
+build/
+.task/
+*.elf
+*.uf2
+*.png
+!docs/*.png
+!docs/img/*.png
+sdcards/

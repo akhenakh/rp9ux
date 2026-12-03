@@ -1,0 +1,213 @@
+package rp9ux
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestGlyphCoverage(t *testing.T) {
+	for i := 0; i < glyphCount; i++ {
+		if i == 0 {
+			continue // space
+		}
+		empty := true
+		for _, row := range glyphRows[i] {
+			if row != 0 {
+				empty = false
+				break
+			}
+		}
+		if empty {
+			t.Errorf("glyph %q is empty", rune(glyphFirst+i))
+		}
+	}
+}
+
+func TestSpriteGeometry(t *testing.T) {
+	sprites := map[string]*Sprite{
+		"mark": IconMark, "alert-stop": IconAlertStop, "alert-note": IconAlertNote,
+		"alert-caution": IconAlertCaution, "check": GlyphCheck, "mixed": GlyphMixed,
+		"mod": GlyphMod, "submenu": GlyphSubmenu, "popup": GlyphPopup,
+		"arrow-up": GlyphArrowUp, "arrow-right": GlyphArrowRight,
+		"arrow-down": GlyphArrowDown, "arrow-left": GlyphArrowLeft,
+		"radio": GlyphRadio, "thumbgrip": GlyphThumbGrip,
+	}
+	for name, s := range sprites {
+		rows := strings.Split(s.Art, "\n")
+		if int16(len(rows)) != s.H {
+			t.Errorf("%s: %d rows, H=%d", name, len(rows), s.H)
+		}
+		for y, row := range rows {
+			if int16(len(row)) != s.W {
+				t.Errorf("%s row %d: %d wide, W=%d", name, y, len(row), s.W)
+			}
+		}
+	}
+}
+
+func TestSpritesAreSquare16(t *testing.T) {
+	icons := map[string]*Sprite{
+		"mark":          IconMark,
+		"alert-stop":    IconAlertStop,
+		"alert-note":    IconAlertNote,
+		"alert-caution": IconAlertCaution,
+	}
+	for name, s := range icons {
+		if s.W != 16 || s.H != 16 {
+			t.Errorf("%s: %dx%d, want 16x16", name, s.W, s.H)
+		}
+		opaque := 0
+		for y := int16(0); y < s.H; y++ {
+			for x := int16(0); x < s.W; x++ {
+				if _, ok := s.At(x, y); ok {
+					opaque++
+				}
+			}
+		}
+		if opaque < 20 {
+			t.Errorf("%s: only %d opaque pixels", name, opaque)
+		}
+	}
+}
+
+func TestFillRectNibbleEdges(t *testing.T) {
+	c := New(24, 4)
+	for start := int16(0); start < 4; start++ {
+		for w := int16(1); w <= 6; w++ {
+			c.Clear(Paper)
+			c.FillRect(start, 0, w, 2, Ink)
+			for y := int16(0); y < 2; y++ {
+				for x := int16(0); x < 24; x++ {
+					want := Paper
+					if x >= start && x < start+w {
+						want = Ink
+					}
+					if got := c.At(x, y); got != want {
+						t.Fatalf("start=%d w=%d at %d,%d = %d, want %d", start, w, x, y, got, want)
+					}
+				}
+			}
+			c.FillRect(start, 0, w, 2, Paper)
+			for y := int16(0); y < 2; y++ {
+				for x := int16(0); x < 24; x++ {
+					if c.At(x, y) != Paper {
+						t.Fatalf("erase start=%d w=%d left %d at %d,%d", start, w, c.At(x, y), x, y)
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestDirtyRectTracksPaint(t *testing.T) {
+	c := New(64, 32)
+	c.ClearDirty()
+	if !c.Dirty().Empty() {
+		t.Fatalf("fresh canvas not clean")
+	}
+	c.Set(5, 3, Ink)
+	c.Set(10, 9, Paper)
+	d := c.Dirty()
+	if d.X != 5 || d.Y != 3 || d.W != 6 || d.H != 7 {
+		t.Fatalf("dirty = %+v, want 5,3 6x7", d)
+	}
+	c.ClearDirty()
+	if !c.Dirty().Empty() {
+		t.Fatalf("clear did not reset")
+	}
+}
+
+func TestClipping(t *testing.T) {
+	c := New(16, 16)
+	c.Clear(Paper)
+	c.PushClip(R(4, 4, 4, 4))
+	c.FillRect(0, 0, 16, 16, Ink)
+	c.PopClip()
+	if c.At(3, 3) != Paper || c.At(4, 4) != Ink || c.At(7, 7) != Ink || c.At(8, 8) != Paper {
+		t.Fatalf("clip failed: %v %v %v %v", c.At(3, 3), c.At(4, 4), c.At(7, 7), c.At(8, 8))
+	}
+}
+
+type fakeSink struct {
+	calls int
+	bytes int
+	last  Rect
+}
+
+func (f *fakeSink) DrawRGBBitmap8(x, y int16, data []uint8, w, h int16) error {
+	f.calls++
+	f.bytes += len(data)
+	f.last = R(x, y, w, h)
+	return nil
+}
+
+func TestFlushMatchesDirtyRect(t *testing.T) {
+	c := New(320, 240)
+	c.Clear(Paper)
+	c.ClearDirty()
+	c.FillRect(10, 20, 30, 10, Ink)
+	var s fakeSink
+	if err := c.Flush(&s); err != nil {
+		t.Fatal(err)
+	}
+	if s.last != R(10, 28, 30, 2) {
+		t.Fatalf("last band %+v", s.last)
+	}
+	if s.bytes != 30*10*2 {
+		t.Fatalf("sent %d bytes, want %d", s.bytes, 30*10*2)
+	}
+	wantCalls := (10 + int(BandRows) - 1) / int(BandRows)
+	if s.calls != wantCalls {
+		t.Fatalf("calls = %d, want %d", s.calls, wantCalls)
+	}
+	if !c.Dirty().Empty() {
+		t.Fatalf("dirty after flush")
+	}
+}
+
+func TestThemesSwapPalette(t *testing.T) {
+	c := New(8, 8)
+	c.SetTheme(&DarkTheme)
+	if c.RGB565(Paper) == hexRGB(LightPalette[Paper]) {
+		t.Fatalf("dark theme kept the light paper")
+	}
+}
+
+func TestBoldOption(t *testing.T) {
+	c := NewWith(320, 240, Options{Bold: true})
+	if !c.Body.Bold || !c.Small.Bold || !c.Mono.Bold {
+		t.Fatal("bold option did not embolden the text faces")
+	}
+	if c.Body.Advance != FontBody.Advance+1 {
+		t.Fatalf("body advance = %d, want %d", c.Body.Advance, FontBody.Advance+1)
+	}
+}
+
+func TestScaleOption(t *testing.T) {
+	c := NewWith(320, 240, Options{Scale: 3})
+	if c.Scale != 3 {
+		t.Fatalf("scale = %d, want 3", c.Scale)
+	}
+	if c.M.ButtonH != DefaultMetrics().ButtonH*3 {
+		t.Fatalf("button height = %d, want 3x", c.M.ButtonH)
+	}
+	if c.Body.Scale != 3 {
+		t.Fatalf("body scale = %d, want 3", c.Body.Scale)
+	}
+}
+
+func TestParagraphWraps(t *testing.T) {
+	c := New(140, 100)
+	l := c.Flow(R(0, 0, 140, 100), nil)
+	l.Paragraph("one two three four five six seven eight nine ten")
+	_, y := l.Cursor()
+	if y < c.Body.LineHeight*2 {
+		t.Fatalf("paragraph height = %d, want at least two lines", y)
+	}
+
+	short := c.Flow(R(0, 0, 140, 100), nil)
+	short.Paragraph("short text")
+	if _, y2 := short.Cursor(); y2 != c.Body.LineHeight+c.M.ControlGap {
+		t.Fatalf("short paragraph height = %d, want one line", y2)
+	}
+}

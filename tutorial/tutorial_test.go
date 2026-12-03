@@ -1,0 +1,169 @@
+package tutorial
+
+import (
+	"testing"
+
+	"github.com/akhenakh/rp9ux"
+)
+
+func newApp() (*App, *rp9ux.Canvas) {
+	c := rp9ux.New(320, 240)
+	a := New(c)
+	a.Frame(0)
+	return a, c
+}
+
+// tap injects a press and release, then runs the frame that hit-tests them.
+func tap(a *App, x, y int16) {
+	a.Touch(x, y, true)
+	a.Touch(x, y, false)
+	a.Frame(1)
+}
+
+func TestEveryPageRenders(t *testing.T) {
+	a, c := newApp()
+	for p := Page(0); p < NumPages; p++ {
+		a.Page = p
+		c.ClearDirty()
+		a.Frame(uint32(p) * 1000)
+		if c.Dirty().Empty() {
+			t.Errorf("page %d painted nothing", p)
+		}
+	}
+}
+
+func TestFooterNavigation(t *testing.T) {
+	a, _ := newApp()
+	tap(a, 290, 230) // Next
+	if a.Page != PageChoices {
+		t.Fatalf("page = %d, want choices", a.Page)
+	}
+	a.Frame(16)
+	tap(a, 25, 230) // Prev
+	if a.Page != PageButtons {
+		t.Fatalf("page = %d, want buttons", a.Page)
+	}
+}
+
+func TestThemeButton(t *testing.T) {
+	a, _ := newApp()
+	tap(a, 160, 230)
+	if a.ThemeIdx != 1 {
+		t.Fatalf("theme = %d, want dark", a.ThemeIdx)
+	}
+	tap(a, 160, 230)
+	tap(a, 160, 230)
+	if a.ThemeIdx != 0 {
+		t.Fatalf("theme = %d, want light", a.ThemeIdx)
+	}
+}
+
+func TestCheckboxToggles(t *testing.T) {
+	a, _ := newApp()
+	a.Page = PageChoices
+	a.Frame(0)
+	tap(a, 20, 47)
+	if !a.CheckOff {
+		t.Fatalf("check box did not toggle")
+	}
+}
+
+func TestKeyboardTypes(t *testing.T) {
+	a, _ := newApp()
+	a.Page = PageKeyboard
+	a.Frame(0)
+	tap(a, 20, 94) // q
+	if a.Text.Text != "glendaq" {
+		t.Fatalf("text = %q, want glendaq", a.Text.Text)
+	}
+	tap(a, 280, 138) // del
+	if a.Text.Text != "glenda" {
+		t.Fatalf("text = %q after del", a.Text.Text)
+	}
+}
+
+func TestMessageBox(t *testing.T) {
+	a, _ := newApp()
+	a.Page = PageDialogs
+	a.Frame(0)
+	tap(a, 60, 74) // Message box
+	if !a.Centered {
+		t.Fatalf("message box did not open")
+	}
+	a.Frame(16)
+	tap(a, 267, 141) // OK
+	if a.Centered {
+		t.Fatalf("message box did not close")
+	}
+}
+
+func TestFullscreenModal(t *testing.T) {
+	a, _ := newApp()
+	a.Page = PageDialogs
+	a.Frame(0)
+	tap(a, 60, 95) // Fullscreen modal
+	if !a.Fullscreen {
+		t.Fatalf("fullscreen modal did not open")
+	}
+	a.Frame(16)
+	tap(a, 288, 215) // OK
+	if a.Fullscreen {
+		t.Fatalf("fullscreen modal did not close")
+	}
+}
+
+type countingSink struct {
+	bytes int
+	calls int
+}
+
+func (s *countingSink) DrawRGBBitmap8(x, y int16, data []uint8, w, h int16) error {
+	s.bytes += len(data)
+	s.calls++
+	return nil
+}
+
+// TestTapFlushIsSmall checks the redraw optimisation end to end: a check box
+// tap damages its own rectangle, and flushing that repaint sends a few
+// hundred bytes, not a full screen (320*240*2 = 153,600).
+func TestTapFlushIsSmall(t *testing.T) {
+	a, c := newApp()
+	a.Page = PageChoices
+	a.Frame(0)
+
+	tap(a, 20, 47) // the "Off" check box
+	if !a.CheckOff {
+		t.Fatalf("check box did not toggle")
+	}
+	d, ok := c.TakeDamage()
+	if !ok {
+		t.Fatalf("tap recorded no damage")
+	}
+	if d.W > 120 || d.H > 40 {
+		t.Fatalf("damage = %+v, want the check box", d)
+	}
+
+	c.ClearDirty()
+	c.SetRepaint(d)
+	a.Frame(2000)
+	c.ClearRepaint()
+	c.TakeDamage()
+
+	var sink countingSink
+	if err := c.Flush(&sink); err != nil {
+		t.Fatal(err)
+	}
+	if sink.bytes > 4000 {
+		t.Fatalf("flush = %d bytes, want a small repaint", sink.bytes)
+	}
+}
+
+func TestListSelection(t *testing.T) {
+	a, _ := newApp()
+	a.Page = PageLists
+	a.Frame(0)
+	tap(a, 40, 59+16*2+8)
+	if a.ListSel != 2 {
+		t.Fatalf("list selection = %d, want 2", a.ListSel)
+	}
+}
