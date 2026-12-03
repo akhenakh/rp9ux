@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="logo.png" alt="rp9ux logo" width="180">
+</p>
+
 # rp9ux
 
 **A small homage to [9/UX](https://github.com/progrium/9ux/blob/main/assets/README.md).**

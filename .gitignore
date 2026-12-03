@@ -5,4 +5,5 @@ build/
 *.png
 !docs/*.png
 !docs/img/*.png
+!logo.png
 sdcards/
