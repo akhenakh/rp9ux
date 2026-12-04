@@ -282,6 +282,24 @@ func TestScrollBarDrag(t *testing.T) {
 	}
 }
 
+// TestScrollBarArrowDragDoesNotJump presses an arrow, then drags off it. The
+// press began in an arrow, so it must not grab the thumb and jump it.
+func TestScrollBarArrowDragDoesNotJump(t *testing.T) {
+	a, _ := newApp()
+	a.Page = PageScroll
+	a.Frame(0)
+	start := a.ScrollA
+	a.Touch(288, 47, true) // right arrow of bar A
+	a.Frame(10)
+	a.Touch(250, 47, true) // dragged onto the track
+	a.Frame(11)
+	a.Touch(250, 47, false)
+	a.Frame(12)
+	if a.ScrollA != start {
+		t.Fatalf("pos = %v, want %v", a.ScrollA, start)
+	}
+}
+
 // TestVerticalScrollArrow taps the bottom arrow of the vertical bar.
 func TestVerticalScrollArrow(t *testing.T) {
 	a, c := newApp()

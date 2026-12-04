@@ -153,6 +153,7 @@ func (c *Canvas) TextField(r Rect, text string, o FieldOpts) {
 
 	tx := r.X + m.FieldPad
 	ty := r.Y + (r.H-c.Body.Height)/2
+	inset := 2 * c.Scale
 
 	n := len(text)
 	if o.Sel0 >= 0 && o.Sel1 > o.Sel0 && o.Sel0 < n {
@@ -166,7 +167,7 @@ func (c *Canvas) TextField(r Rect, text string, o FieldOpts) {
 			sw = max
 		}
 		if sw > 0 {
-			c.FillRect(sx, r.Y+2, sw, r.H-4, c.Role(RoleTextSelect))
+			c.FillRect(sx, r.Y+inset, sw, r.H-2*inset, c.Role(RoleTextSelect))
 		}
 	}
 	if o.Secret {
@@ -180,8 +181,8 @@ func (c *Canvas) TextField(r Rect, text string, o FieldOpts) {
 	}
 	if o.Caret >= 0 && o.Caret <= n {
 		cx := tx + c.TextWidth(c.Body, text[:o.Caret])
-		if cx < r.Right()-1 {
-			c.VLine(cx, r.Y+2, r.H-4, c.Role(RoleText))
+		if cx <= r.Right()-m.FieldPad {
+			c.VLine(cx, r.Y+inset, r.H-2*inset, c.Role(RoleText))
 		}
 	}
 }
@@ -434,9 +435,9 @@ func (c *Canvas) ScrollBarTouch(r Rect, vertical bool, pos float32, active bool,
 	// jitters past the tap tolerance.
 	var track Rect
 	if vertical {
-		track = R(r.X, r.Y+thick-1, thick, length-2*thick+2)
+		track = R(r.X, r.Y+thick, thick, length-2*thick)
 	} else {
-		track = R(r.X+thick-1, r.Y, length-2*thick+2, thick)
+		track = R(r.X+thick, r.Y, length-2*thick, thick)
 	}
 	if p.Down() && p.DownIn(track) && p.Moved() && trackLen > thumb.H && trackLen > thumb.W {
 		var f, start, span, size int16
