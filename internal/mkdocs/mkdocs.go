@@ -27,6 +27,7 @@ import (
 	"github.com/akhenakh/rp9ux"
 	"github.com/akhenakh/rp9ux/custom"
 	"github.com/akhenakh/rp9ux/tutorial"
+	"github.com/akhenakh/rp9ux/weather"
 	"github.com/akhenakh/rp9ux/wifiui"
 )
 
@@ -104,6 +105,17 @@ func Generate(dir string) error {
 	if err := renderCustom(filepath.Join(imgDir, "custom.png")); err != nil {
 		return fmt.Errorf("render custom: %w", err)
 	}
+	for _, s := range []struct {
+		name string
+		busy bool
+	}{
+		{"weather", false},
+		{"weather-busy", true},
+	} {
+		if err := renderWeather(filepath.Join(imgDir, s.name+".png"), s.busy); err != nil {
+			return fmt.Errorf("render %s: %w", s.name, err)
+		}
+	}
 
 	pages := []struct {
 		name string
@@ -113,6 +125,7 @@ func Generate(dir string) error {
 		{"widgets.md", widgetsPage()},
 		{"swipe.md", swipePage()},
 		{"custom.md", customPage()},
+		{"weather.md", weatherPage()},
 		{"keyboard.md", keyboardPage()},
 		{"dialogs.md", dialogsPage()},
 		{"icons.md", iconsPage()},
@@ -211,6 +224,17 @@ func renderCustom(path string) error {
 	c := rp9ux.New(320, 240)
 	a := custom.New(c)
 	a.Frame(1000)
+	return encodePNG(c, path)
+}
+
+func renderWeather(path string, busy bool) error {
+	c := rp9ux.NewWith(320, 240, rp9ux.Options{Bold: true})
+	svc := weather.NewService()
+	a := weather.New(c, svc)
+	if busy {
+		svc.Refresh()
+	}
+	a.Frame(0)
 	return encodePNG(c, path)
 }
 
@@ -337,6 +361,9 @@ func validateMarkers() error {
 		{"tutorial/tutorial.go", "swipe-numeric"},
 		{"custom/custom.go", "custom-layout"},
 		{"custom/custom.go", "custom-dial"},
+		{"weather/weather.go", "weather-frame"},
+		{"weather/service.go", "weather-worker"},
+		{filepath.Join("examples", "weather", "main.go"), "weather-firmware"},
 		{filepath.Join("examples", "tutorial", "main.go"), "repaint"},
 		{"wifiui/wifiui.go", "wifi-list"},
 		{"wifiui/wifiui.go", "wifi-field"},
@@ -358,6 +385,10 @@ func indexPage() string {
 	b.WriteString(header)
 	b.WriteString(`# rp9ux manual
 
+> **Status: WIP and exploratory.** This is not yet a supported library and may
+> not be maintained as one. It was used as a fast iteration test to prove the
+> usefulness of [rp2350sim](https://github.com/akhenakh/rp2350sim).
+
 The 9/UX control language for a single fullscreen app on a touch panel, from a
 2" 320x240 display to a 7" 800x480 one.
 
@@ -372,6 +403,7 @@ from the library.
 
 - [Widgets](widgets.md) — buttons, choices, fields, gauges, scroll bars, lists
 - [Swipe keyboard](swipe.md) — big keys, taps and directional releases
+- [Weather dashboard](weather.md) — background work while the UI stays live
 - [Custom widget](custom.md) — drawing an interactive control by hand
 - [Keyboard and text](keyboard.md) — the on-screen keyboard and ` + "`TextEdit`" + `
 - [Dialogs](dialogs.md) — message boxes and fullscreen modals
@@ -542,6 +574,53 @@ Up on the first key returns to letters. The app still owns the text.
 
 	b.WriteString("## Layout\n\n" + "`Flow.SwipeKeyboard`" + " places a block of height `SwipeKeyboardHeight`: three rows of big keys and a function row of shift/space/del/ret (or 0/./del/ret). `KeyArea` and `KeyRect` expose the geometry for apps that draw their own chrome.\n\n")
 	b.WriteString("Because the fan appears after a delay, the firmware must keep drawing frames while a finger is held; the [repaint loop](widgets.md#redraw) in the tutorial does this. A key damages its own rectangle on press, when the direction changes and on release, so a clipped repaint never leaves a key highlighted.\n")
+	return b.String()
+}
+
+func weatherPage() string {
+	var b strings.Builder
+	b.WriteString(header)
+	b.WriteString(`# Weather dashboard
+
+This example is the shape of a real network app: an NTP clock and a Quebec
+City forecast update in the background while the screen keeps drawing and
+accepting taps. The network is fake on purpose, so the demo builds and runs
+without Wi-Fi: the service sleeps to imitate a request and then publishes a
+snapshot.
+
+![Weather dashboard](img/weather.png)
+
+## The frame never waits
+
+The UI calls ` + "`Snapshot`" + ` once per frame. That is a short mutex copy, not a
+request: the clock and weather workers run on their own goroutines and never
+touch the canvas. A slow fetch can therefore change the status line but cannot
+stall a frame, and the Refresh button and theme switch keep working while it is
+in flight.
+
+` + "```go\n" + codeIn("weather/weather.go", "weather-frame") + "\n```\n\n")
+
+	b.WriteString(`## The fake network workers
+
+` + "`Start`" + ` launches three goroutines: the wall clock, the periodic NTP sync and
+the weather fetch. The fetch marks the snapshot busy, sleeps for 1.4 seconds,
+then publishes new values. Refresh is a non-blocking channel send, so a tap
+returns immediately and the worker wakes on its next loop.
+
+` + "```go\n" + codeIn("weather/service.go", "weather-worker") + "\n```\n\n")
+
+	b.WriteString("The busy frame below was rendered with the Refresh action applied: the clock, buttons and tap counter still render, while `weather: updating` marks the request in flight.\n\n")
+	b.WriteString("![Weather while updating](img/weather-busy.png)\n\n")
+
+	b.WriteString(`## Starting it from firmware
+
+The firmware paints the first frame, then starts the workers and enters the
+touch loop. It sets ` + "`needFrame`" + ` once a second for the clock and calls
+` + "`Canvas.Present`" + ` for the clipped repaint and flush.
+
+` + "```go\n" + codeIn(filepath.Join("examples", "weather", "main.go"), "weather-firmware") + "\n```\n\n")
+
+	b.WriteString("The clock and temperature use `FontTitle.Scaled(3)` and `Scaled(4)` instead of the normal widget text, so the two numbers that matter are readable from across a room on the 2\" panel. `task ui:weather` opens the simulated panel; `task flash APP=weather` uploads the firmware to the real Touch-LCD-2.\n")
 	return b.String()
 }
 

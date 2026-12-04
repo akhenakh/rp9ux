@@ -1,0 +1,31 @@
+baseURL: https://akhenakh.github.io/rp9ux/
+title: rp9ux
+theme: hugo-geekdoc
+defaultContentLanguage: en
+locale: en-us
+pygmentsUseClasses: true
+pygmentsCodeFences: true
+pluralizeListTitles: false
+disablePathToLower: true
+enableRobotsTXT: true
+enableGitInfo: false
+disableKinds:
+  - taxonomy
+  - term
+markup:
+  goldmark:
+    renderer:
+      unsafe: true
+  tableOfContents:
+    startLevel: 1
+    endLevel: 9
+params:
+  description: 9/UX for a single fullscreen touch app on RP2350
+  geekdocToC: 3
+  geekdocSearch: true
+  geekdocSearchShowParent: true
+  geekdocSearchShowDescription: true
+  geekdocPageLastmod: false
+  geekdocDarkModeDim: true
+  geekdocRepo: https://github.com/akhenakh/rp9ux
+  geekdocMenuBundle: false

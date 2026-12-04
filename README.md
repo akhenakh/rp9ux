@@ -4,6 +4,10 @@
 
 # rp9ux
 
+> **Status: WIP and exploratory.** This is not yet a supported library and may
+> not be maintained as one. It was used as a fast iteration test to prove the
+> usefulness of [rp2350sim](https://github.com/akhenakh/rp2350sim).
+
 **A small homage to [9/UX](https://github.com/progrium/9ux/blob/main/assets/README.md).**
 Its palette, metrics, chrome, glyphs and icon art are Jeff Lindsay's design,
 and the style guide itself — Macintosh structure in Plan 9 colour — is a
@@ -173,12 +177,14 @@ screen. Widgets return their rectangles when you need to customise a hit test.
 
 The manual in [`docs/`](docs/index.md) is generated from the tutorial app: each
 widget has a real screenshot and the code that draws it, pulled from the same
-source.
+source. It is published as a Hugo site at
+<https://akhenakh.github.io/rp9ux/>.
 
 | page | contents |
 |---|---|
 | [Widgets](docs/widgets.md) | buttons, choices, fields, gauges, scroll bars, lists |
 | [Swipe keyboard](docs/swipe.md) | big keys, taps and directional releases |
+| [Weather dashboard](docs/weather.md) | background NTP/weather work with a live UI |
 | [Custom widget](docs/custom.md) | drawing an interactive control by hand |
 | [Keyboard](docs/keyboard.md) | the on-screen keyboard and text editing |
 | [Dialogs](docs/dialogs.md) | message boxes and fullscreen modals |
@@ -190,6 +196,8 @@ source.
 ```sh
 task docs        # regenerate docs/ after a change
 task docs:check  # fail when docs/ is stale (also part of go test)
+task docs:serve  # preview the Hugo site at http://localhost:1313
+task docs:build  # build the Hugo site into site/public
 ```
 
 ## Examples
@@ -201,6 +209,7 @@ Put the Waveshare RP2350-Touch-LCD-2 in BOOTSEL mode (hold **BOOT**, tap
 
 ```sh
 task flash                 # the big-key keyboard
+task flash APP=weather
 task flash APP=tutorial
 task flash APP=custom
 task flash APP=wifisetup
@@ -230,6 +239,22 @@ punctuation.
 ```sh
 task run:keyboard         # headless, exports build/bigkeys.png
 task ui:keyboard          # desktop UI on the touch-lcd2 board
+```
+
+### Weather dashboard — `examples/weather`
+
+A simulated NTP clock and Quebec City weather fetch run in background
+goroutines while the dashboard keeps drawing and accepting taps. The UI reads
+one mutex-protected snapshot per frame; the fake network sleeps instead of
+blocking the display. The clock and temperature are drawn with the title face
+scaled up for readability from across a room.
+
+![Weather dashboard](docs/img/weather.png)
+
+```sh
+task run:weather          # headless, exports build/weather.png
+task ui:weather           # desktop UI on the touch-lcd2 board
+task flash APP=weather    # upload to a real board in BOOTSEL
 ```
 
 ### Custom widget — `examples/custom`

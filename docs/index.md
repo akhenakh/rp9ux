@@ -2,6 +2,10 @@
 
 # rp9ux manual
 
+> **Status: WIP and exploratory.** This is not yet a supported library and may
+> not be maintained as one. It was used as a fast iteration test to prove the
+> usefulness of [rp2350sim](https://github.com/akhenakh/rp2350sim).
+
 The 9/UX control language for a single fullscreen app on a touch panel, from a
 2" 320x240 display to a 7" 800x480 one.
 
@@ -16,6 +20,7 @@ from the library.
 
 - [Widgets](widgets.md) — buttons, choices, fields, gauges, scroll bars, lists
 - [Swipe keyboard](swipe.md) — big keys, taps and directional releases
+- [Weather dashboard](weather.md) — background work while the UI stays live
 - [Custom widget](custom.md) — drawing an interactive control by hand
 - [Keyboard and text](keyboard.md) — the on-screen keyboard and `TextEdit`
 - [Dialogs](dialogs.md) — message boxes and fullscreen modals

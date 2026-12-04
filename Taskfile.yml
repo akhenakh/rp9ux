@@ -9,6 +9,7 @@ vars:
   WIFI: '{{.BUILD}}/wifisetup.elf'
   CUSTOM: '{{.BUILD}}/custom.elf'
   KEYS: '{{.BUILD}}/bigkeys.elf'
+  WEATHER: '{{.BUILD}}/weather.elf'
 
 tasks:
   default:
@@ -17,12 +18,13 @@ tasks:
       - task: build
 
   build:
-    desc: Build the tutorial, Wi-Fi setup, custom widget and big key firmwares
+    desc: Build the tutorial, Wi-Fi setup, custom widget, big key and weather firmwares
     cmds:
       - task: build:tutorial
       - task: build:wifi
       - task: build:custom
       - task: build:keyboard
+      - task: build:weather
 
   build:tutorial:
     desc: Build the tutorial app for the Touch-LCD-2
@@ -83,6 +85,21 @@ tasks:
       - mkdir -p ../../{{.BUILD}}
       - '{{.TINYGO}} build -target={{.TARGET}} -o ../../{{.KEYS}} .'
 
+  build:weather:
+    desc: Build the weather dashboard for the Touch-LCD-2
+    dir: examples/weather
+    sources:
+      - main.go
+      - go.mod
+      - go.sum
+      - '../../*.go'
+      - '../../weather/*.go'
+    generates:
+      - '../../{{.WEATHER}}'
+    cmds:
+      - mkdir -p ../../{{.BUILD}}
+      - '{{.TINYGO}} build -target={{.TARGET}} -o ../../{{.WEATHER}} .'
+
   test:
     desc: Run the host tests, including the docs freshness check
     cmds:
@@ -107,6 +124,32 @@ tasks:
     desc: Fail if docs/ is stale
     cmds:
       - go run ./cmd/mkdocs -check
+
+  docs:theme:
+    desc: Fetch the pinned Geekdoc theme release
+    cmds:
+      - mkdir -p site/themes/hugo-geekdoc
+      - test -f site/themes/hugo-geekdoc/theme.toml || (curl -fsSL https://github.com/thegeeklab/hugo-geekdoc/releases/download/v5.0.0/hugo-geekdoc.tar.gz | tar -xz -C site/themes/hugo-geekdoc --strip-components=1)
+
+  docs:site:
+    desc: Generate the Hugo content tree from docs/
+    deps: [docs]
+    cmds:
+      - python3 tools/gen_docs_site.py
+
+  docs:serve:
+    desc: Preview the Hugo documentation at http://localhost:1313
+    deps: [docs:theme, docs:site]
+    dir: site
+    cmds:
+      - 'hugo server --buildDrafts --disableFastRender --bind 127.0.0.1 --port 1313 --baseURL http://localhost:1313/'
+
+  docs:build:
+    desc: Build the Hugo documentation into site/public
+    deps: [docs:theme, docs:site]
+    dir: site
+    cmds:
+      - 'hugo --cleanDestinationDir --baseURL "${HUGO_BASEURL:-https://akhenakh.github.io/rp9ux/}"'
 
   run:
     desc: Run the tutorial headlessly and export the panel
@@ -144,6 +187,12 @@ tasks:
     cmds:
       - '{{.SIM}} -fw {{.KEYS}} -seconds 2 -touch-lcd2 -lcd-png {{.BUILD}}/bigkeys.png'
 
+  run:weather:
+    desc: Run the weather dashboard headlessly and export the panel
+    deps: [build:weather]
+    cmds:
+      - '{{.SIM}} -fw {{.WEATHER}} -seconds 3 -touch-lcd2 -lcd-png {{.BUILD}}/weather.png'
+
   ui:
     desc: Open the emulator UI on the Touch-LCD-2 tutorial
     deps: [build:tutorial]
@@ -177,22 +226,29 @@ tasks:
       - 'rp2350sim-ui --board touch-lcd2 --tab lcd {{.KEYS}}'
 
   flash:
-    desc: 'Upload an example to the Touch-LCD-2 in BOOTSEL (APP=bigkeys|tutorial|custom|wifisetup)'
+    desc: 'Upload an example to the Touch-LCD-2 in BOOTSEL (APP=bigkeys|weather|tutorial|custom|wifisetup)'
     vars:
       APP: '{{.APP | default "bigkeys"}}'
     dir: examples/{{.APP}}
     cmds:
       - '{{.TINYGO}} flash -target={{.TARGET}} .'
 
+  ui:weather:
+    desc: Open the emulator UI on the weather dashboard
+    deps: [build:weather]
+    cmds:
+      - 'rp2350sim-ui --board touch-lcd2 --tab lcd {{.WEATHER}}'
+
   size:
     desc: Report flash and RAM for the example firmwares
     deps: [build]
     cmds:
-      - ls -lh {{.TUTORIAL}} {{.WIFI}} {{.CUSTOM}} {{.KEYS}}
+      - ls -lh {{.TUTORIAL}} {{.WIFI}} {{.CUSTOM}} {{.KEYS}} {{.WEATHER}}
       - 'cd examples/tutorial && {{.TINYGO}} build -target={{.TARGET}} -size=short -o /dev/null .'
       - 'cd examples/wifisetup && {{.TINYGO}} build -target={{.TARGET}} -size=short -o /dev/null .'
       - 'cd examples/custom && {{.TINYGO}} build -target={{.TARGET}} -size=short -o /dev/null .'
       - 'cd examples/bigkeys && {{.TINYGO}} build -target={{.TARGET}} -size=short -o /dev/null .'
+      - 'cd examples/weather && {{.TINYGO}} build -target={{.TARGET}} -size=short -o /dev/null .'
 
   allocs:
     desc: List heap allocation sites in the library and the examples
@@ -206,3 +262,6 @@ tasks:
       - >-
         cd examples/bigkeys && {{.TINYGO}} build -target={{.TARGET}}
         -print-allocs="github.com/akhenakh/rp9ux|.*bigkeys.*" -o /dev/null .
+      - >-
+        cd examples/weather && {{.TINYGO}} build -target={{.TARGET}}
+        -print-allocs="github.com/akhenakh/rp9ux|.*weather.*" -o /dev/null .
