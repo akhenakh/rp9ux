@@ -182,16 +182,16 @@ source. It is published as a Hugo site at
 
 | page | contents |
 |---|---|
-| [Widgets](docs/widgets.md) | buttons, choices, fields, gauges, scroll bars, lists |
-| [Swipe keyboard](docs/swipe.md) | big keys, taps and directional releases |
-| [Weather dashboard](docs/weather.md) | background NTP/weather work with a live UI |
-| [Custom widget](docs/custom.md) | drawing an interactive control by hand |
-| [Keyboard](docs/keyboard.md) | the on-screen keyboard and text editing |
-| [Dialogs](docs/dialogs.md) | message boxes and fullscreen modals |
-| [Icons](docs/icons.md) | the shipped art |
-| [Themes](docs/themes.md) | light, dark, 1-bit |
-| [Wi-Fi example](docs/wifi.md) | a complete app flow |
-| [API](docs/api.md) | generated reference |
+| [Widgets](https://akhenakh.github.io/rp9ux/docs/widgets/) | buttons, choices, fields, gauges, scroll bars, lists |
+| [Swipe keyboard](https://akhenakh.github.io/rp9ux/docs/swipe/) | big keys, taps and directional releases |
+| [Weather dashboard](https://akhenakh.github.io/rp9ux/docs/weather/) | background NTP/weather work with a live UI |
+| [Custom widget](https://akhenakh.github.io/rp9ux/docs/custom/) | drawing an interactive control by hand |
+| [Keyboard](https://akhenakh.github.io/rp9ux/docs/keyboard/) | the on-screen keyboard and text editing |
+| [Dialogs](https://akhenakh.github.io/rp9ux/docs/dialogs/) | message boxes and fullscreen modals |
+| [Icons](https://akhenakh.github.io/rp9ux/docs/icons/) | the shipped art |
+| [Themes](https://akhenakh.github.io/rp9ux/docs/themes/) | light, dark, 1-bit |
+| [Wi-Fi example](https://akhenakh.github.io/rp9ux/docs/wifi/) | a complete app flow |
+| [API](https://akhenakh.github.io/rp9ux/docs/api/) | generated reference |
 
 ```sh
 task docs        # regenerate docs/ after a change
