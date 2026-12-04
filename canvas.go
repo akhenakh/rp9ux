@@ -226,6 +226,9 @@ func (c *Canvas) InitWith(w, h int16, pix, band []uint8, o Options) bool {
 	c.clipDepth = 0
 	c.dirt.empty = true
 	c.nHits = 0
+	c.repainting = false
+	c.savedClip = Rect{}
+	c.presentedUp = false
 	c.SetTheme(&LightTheme)
 	c.damage = Rect{}
 	c.damageFull = false
@@ -622,11 +625,26 @@ func roundSpan(y, w, h, r int) (int, int) {
 	if a >= w {
 		return 0, -1
 	}
+	if w >= 2*r+1 {
+		// The centre clamp is a real interval, so the shape is symmetric.
+		return a, w - 1 - a
+	}
 	b := w - 1
 	for b > a && !roundInside(b, y, w, h, r) {
 		b--
 	}
 	return a, b
+}
+
+// roundRectSpan is roundSpan with the straight middle band short-circuited.
+func roundRectSpan(y, w, h, r int) (int, int) {
+	if y < 0 || y >= h {
+		return 0, -1
+	}
+	if y >= r && y < h-r {
+		return 0, w - 1
+	}
+	return roundSpan(y, w, h, r)
 }
 
 // RoundRect paints a filled rounded rectangle with an optional 1 px border.
@@ -669,26 +687,22 @@ func (c *Canvas) RoundRect(x, y, w, h, radius int16, fill, border Color) {
 		return
 	}
 
-	for yy := 0; yy < hi; yy++ {
-		a, b := roundSpan(yy, wi, hi, r)
-		if a > b {
-			continue
-		}
-		if fill != NoColor {
-			c.FillRect(x+int16(a), y+int16(yy), int16(b-a+1), 1, fill)
-		}
+	// The rows between the corner arcs are one full-width band.
+	mid := r < hi-r
+	if mid && fill != NoColor {
+		c.FillRect(x, y+int16(r), w, int16(hi-2*r), fill)
 	}
 
-	if border != NoColor {
-		aPrev, bPrev := 0, -1
-		aCur, bCur := roundSpan(0, wi, hi, r)
-		for yy := 0; yy < hi; yy++ {
-			aNext, bNext := 0, -1
-			if yy+1 < hi {
-				aNext, bNext = roundSpan(yy+1, wi, hi, r)
+	aPrev, bPrev := 0, -1
+	aCur, bCur := roundRectSpan(0, wi, hi, r)
+	for yy := 0; yy < hi; yy++ {
+		aNext, bNext := roundRectSpan(yy+1, wi, hi, r)
+		if aCur <= bCur {
+			yy16 := y + int16(yy)
+			if fill != NoColor && !(mid && yy >= r && yy < hi-r) {
+				c.FillRect(x+int16(aCur), yy16, int16(bCur-aCur+1), 1, fill)
 			}
-			if aCur <= bCur {
-				yy16 := y + int16(yy)
+			if border != NoColor {
 				c.Set(x+int16(aCur), yy16, border)
 				if bCur != aCur {
 					c.Set(x+int16(bCur), yy16, border)
@@ -716,9 +730,9 @@ func (c *Canvas) RoundRect(x, y, w, h, radius int16, fill, border Color) {
 					}
 				}
 			}
-			aPrev, bPrev = aCur, bCur
-			aCur, bCur = aNext, bNext
 		}
+		aPrev, bPrev = aCur, bCur
+		aCur, bCur = aNext, bNext
 	}
 
 	// Touch only the part of the rect inside the clip; an unclipped touch

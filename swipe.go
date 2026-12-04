@@ -71,7 +71,7 @@ func (k *SwipeKeyboard) labels() []string {
 func (c *Canvas) SwipeKeyboardHeight(mode SwipeMode) int16 {
 	gap := 2 * c.Scale
 	keyH := 46 * c.Scale
-	funcH := c.M.ButtonH + 3*c.Scale
+	funcH := c.swipeFuncH()
 	return 3*keyH + 2*gap + gap + funcH
 }
 

@@ -164,6 +164,22 @@ func TestFillRectOddWidth(t *testing.T) {
 	}
 }
 
+func TestInitResetsPresentationState(t *testing.T) {
+	c := New(20, 20)
+	c.presentedUp = true
+	c.repainting = true
+	c.savedClip = R(1, 2, 3, 4)
+	pix := make([]uint8, (20*20+1)/2)
+	band := make([]uint8, 20*BandRows*2)
+	if !c.InitWith(20, 20, pix, band, Options{}) {
+		t.Fatal("re-init failed")
+	}
+	if c.presentedUp || c.repainting || c.savedClip != (Rect{}) {
+		t.Fatalf("presentation state survived re-init: up=%v repainting=%v saved=%+v",
+			c.presentedUp, c.repainting, c.savedClip)
+	}
+}
+
 func TestDirtyRectTracksPaint(t *testing.T) {
 	c := New(64, 32)
 	c.ClearDirty()

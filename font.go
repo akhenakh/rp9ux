@@ -169,7 +169,8 @@ func (c *Canvas) drawRune(f *Font, x, y int16, r rune, col Color) int16 {
 	// When the whole cell is inside the clip, write bytes directly and touch
 	// the cell once. The common case is a full frame or a repaint of the
 	// widget that owns the text.
-	if x >= c.clip.X && y >= c.clip.Y && x+adv <= c.clip.Right() && y+h <= c.clip.Bottom() {
+	if sc == 1 && x >= c.clip.X && y >= c.clip.Y &&
+		x+adv <= c.clip.Right() && y+h <= c.clip.Bottom() {
 		W := int(c.W)
 		base := int(y)*W + int(x)
 		drew := false
@@ -184,26 +185,9 @@ func (c *Canvas) drawRune(f *Font, x, y int16, r rune, col Color) int16 {
 					continue
 				}
 				drew = true
-				if sc == 1 {
-					c.setIndex(yb+int(gx), col)
-					if bold {
-						c.setIndex(yb+int(gx)+1, col)
-					}
-					continue
-				}
-				x0 := int(x + gx*sc)
-				y0 := int(y + gy*sc)
-				for sy := int16(0); sy < sc; sy++ {
-					for sx := int16(0); sx < sc; sx++ {
-						c.setIndex((y0+int(sy))*W+x0+int(sx), col)
-					}
-				}
+				c.setIndex(yb+int(gx), col)
 				if bold {
-					// One extra pixel column, as at scale 1, so Bold also
-					// thickens a face that is already scaled up.
-					for sy := int16(0); sy < sc; sy++ {
-						c.setIndex((y0+int(sy))*W+x0+int(sc), col)
-					}
+					c.setIndex(yb+int(gx)+1, col)
 				}
 			}
 		}
@@ -218,27 +202,31 @@ func (c *Canvas) drawRune(f *Font, x, y int16, r rune, col Color) int16 {
 		if row == 0 {
 			continue
 		}
-		for gx := int16(0); gx < 5; gx++ {
+		for gx := int16(0); gx < 5; {
 			if row&(1<<uint(gx)) == 0 {
+				gx++
 				continue
 			}
-			if sc == 1 {
-				c.Set(x+gx, y+gy, col)
-				if bold {
-					c.Set(x+gx+1, y+gy, col)
-				}
-			} else {
-				for sy := int16(0); sy < sc; sy++ {
-					for sx := int16(0); sx < sc; sx++ {
-						c.Set(x+gx*sc+sx, y+gy*sc+sy, col)
-					}
-				}
-				if bold {
-					for sy := int16(0); sy < sc; sy++ {
-						c.Set(x+gx*sc+sc, y+gy*sc+sy, col)
-					}
-				}
+			start := gx
+			for gx < 5 && row&(1<<uint(gx)) != 0 {
+				gx++
 			}
+			if sc == 1 {
+				for xx := start; xx < gx; xx++ {
+					c.Set(x+xx, y+gy, col)
+					if bold {
+						c.Set(x+xx+1, y+gy, col)
+					}
+				}
+				continue
+			}
+			// Coalesce the run into one scaled span. Bold adds the same
+			// one-pixel column after the run that it adds after each bit.
+			w := (gx - start) * sc
+			if bold {
+				w++
+			}
+			c.FillRect(x+start*sc, y+gy*sc, w, sc, col)
 		}
 	}
 	return x + adv
