@@ -27,6 +27,7 @@ type frame struct {
 	x, y   int16
 	w, h   int16
 	cx, cy int16
+	end    int16 // content end along the flow axis, without the trailing gap
 	row    bool
 	used   int16 // tallest child of a row
 	maxW   int16 // widest child of a column
@@ -37,7 +38,7 @@ type frame struct {
 // inert (useful for rendering scenes in tests).
 func (c *Canvas) Flow(r Rect, p *Pointer) Flow {
 	f := Flow{c: c, p: p, depth: 1}
-	f.frames[0] = frame{x: r.X, y: r.Y, w: r.W, h: r.H, cx: r.X, cy: r.Y, gap: c.M.ControlGap}
+	f.frames[0] = frame{x: r.X, y: r.Y, w: r.W, h: r.H, cx: r.X, cy: r.Y, end: r.Y, gap: c.M.ControlGap}
 	return f
 }
 
@@ -55,10 +56,11 @@ func (f *Flow) push(row bool, ext int16) {
 		return
 	}
 	par := f.cur()
-	fr := frame{x: par.cx, y: par.cy, cx: par.cx, cy: par.cy, row: row, gap: par.gap}
+	fr := frame{x: par.cx, y: par.cy, cx: par.cx, cy: par.cy, end: par.cy, row: row, gap: par.gap}
 	if row {
 		fr.h = ext
 		fr.w = par.x + par.w - par.cx
+		fr.end = par.cx
 	} else {
 		fr.w = ext
 		fr.h = par.y + par.h - par.cy
@@ -76,11 +78,13 @@ func (f *Flow) End() {
 	ww := fr.cx - fr.x
 	hh := fr.cy - fr.y
 	if fr.row {
+		ww = fr.end - fr.x
 		hh = fr.used
 		if fr.h > hh {
 			hh = fr.h
 		}
 	} else {
+		hh = fr.end - fr.y
 		ww = fr.maxW
 		if fr.w > ww {
 			ww = fr.w
@@ -90,11 +94,13 @@ func (f *Flow) End() {
 	par := f.cur()
 	if par.row {
 		par.cx += ww + par.gap
+		par.end = par.cx - par.gap
 		if hh > par.used {
 			par.used = hh
 		}
 	} else {
 		par.cy += hh + par.gap
+		par.end = par.cy - par.gap
 		if ww > par.maxW {
 			par.maxW = ww
 		}
@@ -109,8 +115,10 @@ func (f *Flow) Space(n int16) {
 	fr := f.cur()
 	if fr.row {
 		fr.cx += n
+		fr.end = fr.cx
 	} else {
 		fr.cy += n
+		fr.end = fr.cy
 	}
 }
 
@@ -146,6 +154,7 @@ func (f *Flow) place(w, h int16) Rect {
 	fr := f.cur()
 	if fr.row {
 		r := R(fr.cx, fr.y, w, h)
+		fr.end = fr.cx + w
 		fr.cx += w + fr.gap
 		if h > fr.used {
 			fr.used = h
@@ -157,6 +166,7 @@ func (f *Flow) place(w, h int16) Rect {
 		w = fr.w
 	}
 	r := R(fr.x, fr.cy, w, h)
+	fr.end = fr.cy + h
 	fr.cy += h + fr.gap
 	if w > fr.maxW {
 		fr.maxW = w
@@ -208,9 +218,14 @@ func (f *Flow) Paragraph(s string) {
 		return
 	}
 
-	// First pass: count the lines.
+	// First pass: count the lines. Width accumulates one word at a time; the
+	// old loop re-measured the whole line before every word, which made
+	// wrapping quadratic in the number of words.
 	lines := int16(1)
 	start, end := 0, 0
+	lineW := 0
+	adv := int(body.Advance)
+	max := int(maxW)
 	for i := 0; i < len(s); {
 		for i < len(s) && s[i] == ' ' {
 			i++
@@ -222,9 +237,14 @@ func (f *Flow) Paragraph(s string) {
 		if word == i {
 			break
 		}
-		if c.TextWidth(body, s[start:i]) > maxW && end > start {
+		segW := (word - end) * adv
+		wordW := runeCount(s[word:i]) * adv
+		if lineW+segW+wordW > max && end > start {
 			lines++
 			start = word
+			lineW = wordW
+		} else {
+			lineW += segW + wordW
 		}
 		end = i
 	}
@@ -237,6 +257,7 @@ func (f *Flow) Paragraph(s string) {
 	// Second pass: draw the same breaks.
 	y := r.Y
 	start, end = 0, 0
+	lineW = 0
 	for i := 0; i < len(s); {
 		for i < len(s) && s[i] == ' ' {
 			i++
@@ -248,10 +269,15 @@ func (f *Flow) Paragraph(s string) {
 		if word == i {
 			break
 		}
-		if c.TextWidth(body, s[start:i]) > maxW && end > start {
+		segW := (word - end) * adv
+		wordW := runeCount(s[word:i]) * adv
+		if lineW+segW+wordW > max && end > start {
 			c.DrawText(body, r.X, y, s[start:end], c.Role(RoleText))
 			y += body.LineHeight
 			start = word
+			lineW = wordW
+		} else {
+			lineW += segW + wordW
 		}
 		end = i
 	}
@@ -277,15 +303,29 @@ func (f *Flow) Button(label string) bool {
 func (f *Flow) ButtonState(label string, st ButtonState) bool {
 	w := f.c.ButtonWidth(label)
 	r := f.place(w, f.c.M.ButtonH)
-	f.c.Hit(r)
-	if f.c.Clipped(r) {
+	// The default button draws a ring outside r; register and damage the
+	// ring too, or a clipped repaint leaves the old ring on the panel when
+	// the button turns pressed and back.
+	hit := r
+	if st == ButtonDefault {
+		d := f.c.M.ButtonDefaultRing
+		hit = R(r.X-d, r.Y-d, r.W+2*d, r.H+2*d)
+	}
+	f.c.Hit(hit)
+	if f.c.Clipped(hit) {
 		return false
 	}
 	if st != ButtonDisabled && f.p != nil && f.p.DownIn(r) {
 		st = ButtonPressed
 	}
 	f.c.Button(r, label, st)
-	return st != ButtonDisabled && f.tapped(r)
+	if st != ButtonDisabled && f.tapped(r) {
+		if hit != r {
+			f.c.Damage(hit)
+		}
+		return true
+	}
+	return false
 }
 
 // Checkbox places a check box and reports whether it was toggled.
@@ -309,7 +349,8 @@ func (f *Flow) Radio(label string, on, disabled bool) bool {
 	if f.c.Clipped(r) {
 		return false
 	}
-	f.c.Radio(r.X, r.Y, label, on, disabled)
+	down := f.p != nil && f.p.DownIn(r)
+	f.c.RadioState(r.X, r.Y, label, on, disabled, down)
 	return !disabled && f.tapped(r)
 }
 
@@ -381,7 +422,7 @@ func (f *Flow) ScrollBarV(h int16, pos float32, active bool) (float32, bool) {
 // painting inside a flow.
 func (f *Flow) Reserve(w, h int16) Rect { return f.place(w, h) }
 
-// Sprites returns the canvas, for ad-hoc painting inside a flow.
+// Canvas returns the canvas, for ad-hoc painting inside a flow.
 func (f *Flow) Canvas() *Canvas { return f.c }
 
 // Pointer returns the pointer the flow hit-tests with, or nil.

@@ -46,6 +46,25 @@ func (r Rect) Intersect(o Rect) Rect {
 	return Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}
 }
 
+// unionRect returns the smallest rectangle covering both a and b.
+func unionRect(a, b Rect) Rect {
+	x0, y0 := a.X, a.Y
+	if b.X < x0 {
+		x0 = b.X
+	}
+	if b.Y < y0 {
+		y0 = b.Y
+	}
+	x1, y1 := a.Right(), a.Bottom()
+	if b.Right() > x1 {
+		x1 = b.Right()
+	}
+	if b.Bottom() > y1 {
+		y1 = b.Bottom()
+	}
+	return Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}
+}
+
 // dirtyRect tracks the bounding box of everything painted since the last
 // flush. x1/y1 are exclusive.
 type dirtyRect struct {
@@ -89,7 +108,7 @@ type Canvas struct {
 	// hits are the interactive rectangles of the frame being drawn. The
 	// firmware reads the previous frame's map to clip a touch redraw to the
 	// widget under the finger.
-	hits  [64]Rect
+	hits  [128]Rect
 	nHits int
 
 	savedClip  Rect
@@ -104,6 +123,9 @@ type Canvas struct {
 
 	theme *Theme
 	pal   [NumColors]uint16
+	// palBE is pal split into the big-endian bytes Flush writes, so the
+	// inner pixel loop does not shift and mask every pixel.
+	palBE [NumColors][2]uint8
 	// Flush converts rows through this buffer, bandRows rows at a time.
 	line     []uint8
 	bandRows int16
@@ -234,9 +256,14 @@ func NewWith(w, h int16, o Options) *Canvas {
 // SetTheme swaps the palette and role assignments and repaints everything on
 // the next flush.
 func (c *Canvas) SetTheme(t *Theme) {
+	if t == nil {
+		return
+	}
 	c.theme = t
 	for i := 0; i < NumColors; i++ {
-		c.pal[i] = hexRGB(t.Pal[i])
+		v := hexRGB(t.Pal[i])
+		c.pal[i] = v
+		c.palBE[i] = [2]uint8{uint8(v >> 8), uint8(v)}
 	}
 	c.Invalidate()
 	c.DamageFull()
@@ -478,22 +505,24 @@ func (c *Canvas) FillRect(x, y, w, h int16, col Color) {
 	W := int(c.W)
 	for yy := y0; yy < y1; yy++ {
 		base := yy * W
-		xx := x0
-		if xx&1 == 1 {
-			i := base + xx
+		i := base + x0
+		end := base + x1
+		// Align on the linear pixel index, not on x: an odd width flips the
+		// nibble order from row to row.
+		if i&1 == 1 {
 			c.pix[i>>1] = c.pix[i>>1]&0xF0 | lo
-			xx++
+			i++
 		}
-		n := (x1 - xx) >> 1
+		n := (end - i) >> 1
 		if n > 0 {
-			p := (base + xx) >> 1
-			for k := 0; k < n; k++ {
-				c.pix[p+k] = full
+			p := i >> 1
+			row := c.pix[p : p+n]
+			for k := range row {
+				row[k] = full
 			}
-			xx += n << 1
+			i += n << 1
 		}
-		if xx < x1 {
-			i := base + xx
+		if i < end {
 			c.pix[i>>1] = c.pix[i>>1]&0x0F | hi
 		}
 	}
@@ -584,18 +613,38 @@ func roundInside(px, py, w, h, r int) bool {
 	return dx*dx+dy*dy <= r*r+r*3/5
 }
 
+// roundSpan returns the inclusive horizontal span of a rounded rectangle row.
+func roundSpan(y, w, h, r int) (int, int) {
+	a := 0
+	for a < w && !roundInside(a, y, w, h, r) {
+		a++
+	}
+	if a >= w {
+		return 0, -1
+	}
+	b := w - 1
+	for b > a && !roundInside(b, y, w, h, r) {
+		b--
+	}
+	return a, b
+}
+
 // RoundRect paints a filled rounded rectangle with an optional 1 px border.
 // Pass NoColor for fill or border to skip that layer.
 //
-// Only the four corner squares need the circle test: the straight middle rows
-// are a full-width span and the bands between the corners are plain fills. A
-// button therefore costs a few fills instead of a distance test per pixel.
+// Each row is one span: a rounded rect is row-convex, so a button or a circle
+// costs a fill per row instead of a distance test and a clipped pixel write
+// per pixel. The border is the set of inside pixels with an outside neighbour,
+// which the row spans answer directly.
 func (c *Canvas) RoundRect(x, y, w, h, radius int16, fill, border Color) {
 	if w <= 0 || h <= 0 {
 		return
 	}
 	rr := R(x, y, w, h)
 	if c.Clipped(rr) {
+		return
+	}
+	if fill == NoColor && border == NoColor {
 		return
 	}
 	wi, hi := int(w), int(h)
@@ -609,62 +658,66 @@ func (c *Canvas) RoundRect(x, y, w, h, radius int16, fill, border Color) {
 	if r < 0 {
 		r = 0
 	}
-	corners := [4][2]int{{0, 0}, {wi - r, 0}, {0, hi - r}, {wi - r, hi - r}}
 
-	if fill != NoColor {
-		if hi-2*r > 0 {
-			c.FillRect(x, y+int16(r), w, int16(hi-2*r), fill)
+	if r == 0 {
+		if fill != NoColor {
+			c.FillRect(x, y, w, h, fill)
 		}
-		if r > 0 {
-			if wi-2*r > 0 {
-				c.FillRect(x+int16(r), y, int16(wi-2*r), int16(r), fill)
-				c.FillRect(x+int16(r), y+int16(hi-r), int16(wi-2*r), int16(r), fill)
-			}
-			for _, q := range corners {
-				for yy := 0; yy < r; yy++ {
-					for xx := 0; xx < r; xx++ {
-						gx, gy := q[0]+xx, q[1]+yy
-						if roundInside(gx, gy, wi, hi, r) {
-							c.Set(x+int16(gx), y+int16(gy), fill)
-						}
-					}
-				}
-			}
+		if border != NoColor {
+			c.FrameRect(x, y, w, h, border)
+		}
+		return
+	}
+
+	for yy := 0; yy < hi; yy++ {
+		a, b := roundSpan(yy, wi, hi, r)
+		if a > b {
+			continue
+		}
+		if fill != NoColor {
+			c.FillRect(x+int16(a), y+int16(yy), int16(b-a+1), 1, fill)
 		}
 	}
 
 	if border != NoColor {
-		if r > 0 {
-			if wi-2*r > 0 {
-				c.HLine(x+int16(r), y, int16(wi-2*r), border)
-				c.HLine(x+int16(r), y+h-1, int16(wi-2*r), border)
+		aPrev, bPrev := 0, -1
+		aCur, bCur := roundSpan(0, wi, hi, r)
+		for yy := 0; yy < hi; yy++ {
+			aNext, bNext := 0, -1
+			if yy+1 < hi {
+				aNext, bNext = roundSpan(yy+1, wi, hi, r)
 			}
-			if hi-2*r > 0 {
-				c.VLine(x, y+int16(r), int16(hi-2*r), border)
-				c.VLine(x+w-1, y+int16(r), int16(hi-2*r), border)
-			}
-		} else {
-			c.HLine(x, y, w, border)
-			c.HLine(x, y+h-1, w, border)
-			c.VLine(x, y, h, border)
-			c.VLine(x+w-1, y, h, border)
-		}
-		// The corner arcs: a pixel is border when a neighbour is outside.
-		for _, q := range corners {
-			for yy := 0; yy < r; yy++ {
-				for xx := 0; xx < r; xx++ {
-					gx, gy := q[0]+xx, q[1]+yy
-					if !roundInside(gx, gy, wi, hi, r) {
-						continue
+			if aCur <= bCur {
+				yy16 := y + int16(yy)
+				c.Set(x+int16(aCur), yy16, border)
+				if bCur != aCur {
+					c.Set(x+int16(bCur), yy16, border)
+				}
+				// A pixel whose neighbour above or below is outside the
+				// shape is on the border. Row spans make that an HLine.
+				if aPrev > bPrev {
+					c.HLine(x+int16(aCur), yy16, int16(bCur-aCur+1), border)
+				} else {
+					if aCur < aPrev {
+						c.HLine(x+int16(aCur), yy16, int16(aPrev-aCur), border)
 					}
-					if !roundInside(gx-1, gy, wi, hi, r) ||
-						!roundInside(gx+1, gy, wi, hi, r) ||
-						!roundInside(gx, gy-1, wi, hi, r) ||
-						!roundInside(gx, gy+1, wi, hi, r) {
-						c.Set(x+int16(gx), y+int16(gy), border)
+					if bCur > bPrev {
+						c.HLine(x+int16(bPrev+1), yy16, int16(bCur-bPrev), border)
+					}
+				}
+				if aNext > bNext {
+					c.HLine(x+int16(aCur), yy16, int16(bCur-aCur+1), border)
+				} else {
+					if aCur < aNext {
+						c.HLine(x+int16(aCur), yy16, int16(aNext-aCur), border)
+					}
+					if bCur > bNext {
+						c.HLine(x+int16(bNext+1), yy16, int16(bCur-bNext), border)
 					}
 				}
 			}
+			aPrev, bPrev = aCur, bCur
+			aCur, bCur = aNext, bNext
 		}
 	}
 
@@ -706,20 +759,34 @@ func (s *Sprite) At(x, y int16) (Color, bool) {
 // DrawSprite blits an icon at the canvas scale, leaving transparent pixels
 // alone.
 func (c *Canvas) DrawSprite(s *Sprite, x, y int16) {
+	if s == nil {
+		return
+	}
 	k := c.Scale
+	if k < 1 {
+		k = 1
+	}
 	if c.Clipped(R(x, y, s.W*k, s.H*k)) {
 		return
 	}
+	art := s.Art()
+	stride := int(s.W) + 1
 	for yy := int16(0); yy < s.H; yy++ {
+		row := int(yy) * stride
 		for xx := int16(0); xx < s.W; xx++ {
-			col, ok := s.At(xx, yy)
-			if !ok {
+			i := row + int(xx)
+			if i >= len(art) {
 				continue
 			}
-			for sy := int16(0); sy < k; sy++ {
-				for sx := int16(0); sx < k; sx++ {
-					c.Set(x+xx*k+sx, y+yy*k+sy, col)
-				}
+			ch := art[i]
+			if ch == '.' || ch == '\n' {
+				continue
+			}
+			col := paletteLetters[ch]
+			if k == 1 {
+				c.Set(x+xx, y+yy, col)
+			} else {
+				c.FillRect(x+xx*k, y+yy*k, k, k, col)
 			}
 		}
 	}
@@ -728,18 +795,31 @@ func (c *Canvas) DrawSprite(s *Sprite, x, y int16) {
 // DrawSpriteMap blits a glyph at the canvas scale, giving its K pixels fg and
 // its W pixels bg. Pass NoColor for bg to keep the background.
 func (c *Canvas) DrawSpriteMap(s *Sprite, x, y int16, fg, bg Color) {
+	if s == nil {
+		return
+	}
 	k := c.Scale
+	if k < 1 {
+		k = 1
+	}
 	if c.Clipped(R(x, y, s.W*k, s.H*k)) {
 		return
 	}
+	art := s.Art()
+	stride := int(s.W) + 1
 	for yy := int16(0); yy < s.H; yy++ {
+		row := int(yy) * stride
 		for xx := int16(0); xx < s.W; xx++ {
-			col, ok := s.At(xx, yy)
-			if !ok {
+			i := row + int(xx)
+			if i >= len(art) {
 				continue
 			}
-			out := col
-			switch col {
+			ch := art[i]
+			if ch == '.' || ch == '\n' {
+				continue
+			}
+			out := paletteLetters[ch]
+			switch out {
 			case Ink:
 				out = fg
 			case Paper:
@@ -748,10 +828,10 @@ func (c *Canvas) DrawSpriteMap(s *Sprite, x, y int16, fg, bg Color) {
 				}
 				out = bg
 			}
-			for sy := int16(0); sy < k; sy++ {
-				for sx := int16(0); sx < k; sx++ {
-					c.Set(x+xx*k+sx, y+yy*k+sy, out)
-				}
+			if k == 1 {
+				c.Set(x+xx, y+yy, out)
+			} else {
+				c.FillRect(x+xx*k, y+yy*k, k, k, out)
 			}
 		}
 	}

@@ -20,6 +20,10 @@ type Framer interface {
 // The caller still owns touch sampling and frame pacing; call Present when a
 // frame is due. p may be nil for a display with no pointer.
 func (c *Canvas) Present(app Framer, p *Pointer, now uint32, s BitmapSink) error {
+	if app == nil {
+		return nil
+	}
+	var hit Rect
 	clipped := false
 	if p != nil {
 		// Clip a press (pressed feedback) and the one release sample that
@@ -35,9 +39,23 @@ func (c *Canvas) Present(app Framer, p *Pointer, now uint32, s BitmapSink) error
 			c.presentedUp = false
 		}
 		if clip {
-			if hit, ok := c.HitAt(p.X, p.Y); ok {
+			// Pressed states and drags are anchored to where the press
+			// began, so a finger that slides onto another widget or off the
+			// panel must still repaint the widget it left.
+			if h, ok := c.HitAt(p.X, p.Y); ok {
+				hit, clipped = h, true
+			}
+			if px, py := p.PressPoint(); px != p.X || py != p.Y {
+				if h, ok := c.HitAt(px, py); ok {
+					if clipped {
+						hit = unionRect(hit, h)
+					} else {
+						hit, clipped = h, true
+					}
+				}
+			}
+			if clipped {
 				c.SetRepaint(hit)
-				clipped = true
 			}
 		}
 	}
@@ -63,7 +81,20 @@ func (c *Canvas) Present(app Framer, p *Pointer, now uint32, s BitmapSink) error
 			c.TakeDamage()
 		} else {
 			full := d.W >= c.W && d.H >= c.H
-			c.ClearDirty()
+			painted := hit.Intersect(R(0, 0, c.W, c.H))
+			covers := d.X <= painted.X && d.Y <= painted.Y &&
+				d.Right() >= painted.Right() && d.Bottom() >= painted.Bottom()
+			if !full && !covers {
+				// The first pass repainted a widget the damage does not
+				// cover (a key that cleared its pressed face, for example).
+				// Send it now: the next pass is clipped to the damage and
+				// would otherwise leave those pixels stale on the panel.
+				if err := c.Flush(s); err != nil {
+					return err
+				}
+			} else {
+				c.ClearDirty()
+			}
 			if !full {
 				c.SetRepaint(d)
 			}

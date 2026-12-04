@@ -215,6 +215,14 @@ func (*Canvas) DrawInt(f *Font, x, y int16, v int, col Color) int16
 DrawInt draws a signed decimal without building a string.
 
 ```go
+func (*Canvas) DrawRune(f *Font, x, y int16, r rune, col Color) int16
+```
+
+DrawRune paints one rune with its top-left corner at (x, y) and returns the
+x position just past its cell. Apps drawing a single glyph use it instead of
+converting the rune to a string, which can allocate.
+
+```go
 func (*Canvas) DrawSprite(s *Sprite, x, y int16)
 ```
 
@@ -365,7 +373,9 @@ ListHeader paints the small-font header above a list.
 func (*Canvas) ListRowAt(r Rect, first int, px, py int16) int
 ```
 
-ListRowAt returns the row index under a point, or -1.
+ListRowAt returns the row index under a point, or -1. It only knows the
+rectangle and the first visible row, so the caller must discard an index
+past the end of its row slice.
 
 ```go
 func (*Canvas) ListView(r Rect, rows []ListRow, selected, first int, active bool) int
@@ -426,6 +436,13 @@ Radio paints a radio button and its label and returns the clickable
 rectangle.
 
 ```go
+func (*Canvas) RadioState(x, y int16, label string, on, disabled, pressed bool) Rect
+```
+
+RadioState paints a radio button in an explicit state. pressed draws the
+grey face touch uses while a finger rests on it.
+
+```go
 func (*Canvas) Role(r Role) Color
 ```
 
@@ -438,9 +455,10 @@ func (*Canvas) RoundRect(x, y, w, h, radius int16, fill, border Color)
 RoundRect paints a filled rounded rectangle with an optional 1 px border.
 Pass NoColor for fill or border to skip that layer.
 
-Only the four corner squares need the circle test: the straight middle rows
-are a full-width span and the bands between the corners are plain fills. A
-button therefore costs a few fills instead of a distance test per pixel.
+Each row is one span: a rounded rect is row-convex, so a button or a circle
+costs a fill per row instead of a distance test and a clipped pixel write
+per pixel. The border is the set of inside pixels with an outside neighbour,
+which the row spans answer directly.
 
 ```go
 func (*Canvas) Rule(x, y, w int16)
@@ -502,6 +520,18 @@ SetTheme swaps the palette and role assignments and repaints everything on
 the next flush.
 
 ```go
+func (*Canvas) SwipeKeyArea(r Rect) Rect
+```
+
+SwipeKeyArea returns the rectangle of the nine big keys inside r.
+
+```go
+func (*Canvas) SwipeKeyRect(r Rect, i int) Rect
+```
+
+SwipeKeyRect returns the rectangle of key i, laid out in three columns.
+
+```go
 func (*Canvas) SwipeKeyboard(r Rect, p *Pointer, k *SwipeKeyboard, now uint32) KeyEvent
 ```
 
@@ -555,11 +585,12 @@ VLine paints a vertical run.
 Color is a 4-bit index into the active theme palette.
 
 Asset grids and icons use the 9/UX palette letters (K, W, Y, y, o, c, C, T,
-D, B, R, 1..5); decodeGrid maps them to these slots.
+D, B, R, 1..5); Sprite.At maps them to these slots.
 
 ### type FieldOpts
 
-FieldOpts is the state of a text field beyond its text.
+FieldOpts is the state of a text field beyond its text. The indices are
+byte offsets into text, matching TextEdit.Caret.
 
 ### type Flow
 
@@ -603,7 +634,7 @@ no hover.
 func (*Flow) Canvas() *Canvas
 ```
 
-Sprites returns the canvas, for ad-hoc painting inside a flow.
+Canvas returns the canvas, for ad-hoc painting inside a flow.
 
 ```go
 func (*Flow) Caption(s string) Rect
@@ -1004,18 +1035,6 @@ enters that glyph instead. Holding the first key and releasing up flips
 between SwipeText and SwipeNumeric. This trades more keys for much bigger
 touch targets on a small panel.
 
-```go
-func (*SwipeKeyboard) KeyArea(r Rect) Rect
-```
-
-KeyArea returns the rectangle of the nine big keys inside r.
-
-```go
-func (*SwipeKeyboard) KeyRect(r Rect, i int) Rect
-```
-
-KeyRect returns the rectangle of key i, laid out in three columns.
-
 ### type SwipeMode
 
 SwipeMode selects which key clusters a SwipeKeyboard draws.
@@ -1027,8 +1046,8 @@ It is ASCII-oriented like the built-in face; the caret is a byte index.
 
 Edits happen in an internal buffer of 64 bytes, so typing allocates nothing
 on the heap; a Limit above that is capped by the buffer. After the first
-edit Text points into that buffer: read it freely, but do not keep the
-string across later edits.
+edit Text aliases that buffer: a string saved before an edit reads the
+edited text afterwards, so copy it if you need a snapshot.
 
 ```go
 func (*TextEdit) Apply(ev KeyEvent)

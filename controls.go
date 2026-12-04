@@ -16,16 +16,20 @@ const (
 func (c *Canvas) Button(r Rect, label string, state ButtonState) {
 	m := c.M
 	radius := m.ButtonRadius
-
-	if state == ButtonDefault {
-		d := m.ButtonDefaultRing
-		c.RoundRect(r.X-d, r.Y-d, r.W+2*d, r.H+2*d, radius+d, NoColor, c.Role(RoleLine))
-		c.RoundRect(r.X-d+1, r.Y-d+1, r.W+2*d-2, r.H+2*d-2, radius+d-1, NoColor, c.Role(RoleLine))
-	}
-
 	fill := c.Role(RoleControl)
 	line := c.Role(RoleLine)
 	fg := c.Role(RoleText)
+
+	if state == ButtonDefault {
+		// Draw d adjacent outlines: the ring is 2 px at scale 1, and scales
+		// with ButtonDefaultRing instead of leaving a gap at 2x.
+		d := m.ButtonDefaultRing
+		for k := int16(0); k < d; k++ {
+			c.RoundRect(r.X-d+k, r.Y-d+k, r.W+2*(d-k), r.H+2*(d-k),
+				radius+d-k, NoColor, line)
+		}
+	}
+
 	switch state {
 	case ButtonPressed:
 		fill = c.Role(RoleSelect)
@@ -96,6 +100,12 @@ func (c *Canvas) CheckboxState(x, y int16, label string, on, disabled, pressed b
 // Radio paints a radio button and its label and returns the clickable
 // rectangle.
 func (c *Canvas) Radio(x, y int16, label string, on, disabled bool) Rect {
+	return c.RadioState(x, y, label, on, disabled, false)
+}
+
+// RadioState paints a radio button in an explicit state. pressed draws the
+// grey face touch uses while a finger rests on it.
+func (c *Canvas) RadioState(x, y int16, label string, on, disabled, pressed bool) Rect {
 	m := c.M
 	s := m.RadioSize
 	line := c.Role(RoleLine)
@@ -104,7 +114,11 @@ func (c *Canvas) Radio(x, y int16, label string, on, disabled bool) Rect {
 		line = c.Role(RoleDisabled)
 		fg = c.Role(RoleDisabled)
 	}
-	c.RoundRect(x, y, s, s, s/2, c.Role(RoleControl), line)
+	fill := c.Role(RoleControl)
+	if pressed {
+		fill = c.Role(RoleTrack)
+	}
+	c.RoundRect(x, y, s, s, s/2, fill, line)
 	if on {
 		g := GlyphRadio
 		gw, gh := int16(g.W)*c.Scale, int16(g.H)*c.Scale
@@ -115,13 +129,14 @@ func (c *Canvas) Radio(x, y int16, label string, on, disabled bool) Rect {
 	return R(x, y, s+m.CheckGap+lw, s)
 }
 
-// FieldOpts is the state of a text field beyond its text.
+// FieldOpts is the state of a text field beyond its text. The indices are
+// byte offsets into text, matching TextEdit.Caret.
 type FieldOpts struct {
 	Focused bool
 	Secret  bool
-	Sel0    int // selection start, -1 for none
-	Sel1    int // selection end
-	Caret   int // caret offset, -1 for none
+	Sel0    int // selection start byte offset, -1 for none
+	Sel1    int // selection end byte offset
+	Caret   int // caret byte offset, -1 for none
 }
 
 // TextField paints a 9/UX text field: cream, 1 px ink outline, a teal focus
@@ -139,17 +154,20 @@ func (c *Canvas) TextField(r Rect, text string, o FieldOpts) {
 	tx := r.X + m.FieldPad
 	ty := r.Y + (r.H-c.Body.Height)/2
 
-	n := 0
-	for range text {
-		n++
-	}
+	n := len(text)
 	if o.Sel0 >= 0 && o.Sel1 > o.Sel0 && o.Sel0 < n {
 		e := o.Sel1
 		if e > n {
 			e = n
 		}
-		sx := tx + int16(o.Sel0)*c.Body.Advance
-		c.FillRect(sx, r.Y+2, int16(e-o.Sel0)*c.Body.Advance, r.H-4, c.Role(RoleTextSelect))
+		sx := tx + c.TextWidth(c.Body, text[:o.Sel0])
+		sw := c.TextWidth(c.Body, text[o.Sel0:e])
+		if max := r.Right() - m.FieldPad - sx; sw > max {
+			sw = max
+		}
+		if sw > 0 {
+			c.FillRect(sx, r.Y+2, sw, r.H-4, c.Role(RoleTextSelect))
+		}
 	}
 	if o.Secret {
 		x := tx
@@ -161,7 +179,7 @@ func (c *Canvas) TextField(r Rect, text string, o FieldOpts) {
 		c.DrawTextClipped(c.Body, tx, ty, text, r.W-2*m.FieldPad, c.Role(RoleText))
 	}
 	if o.Caret >= 0 && o.Caret <= n {
-		cx := tx + int16(o.Caret)*c.Body.Advance
+		cx := tx + c.TextWidth(c.Body, text[:o.Caret])
 		if cx < r.Right()-1 {
 			c.VLine(cx, r.Y+2, r.H-4, c.Role(RoleText))
 		}
@@ -235,7 +253,9 @@ func (c *Canvas) ListView(r Rect, rows []ListRow, selected, first int, active bo
 	return n
 }
 
-// ListRowAt returns the row index under a point, or -1.
+// ListRowAt returns the row index under a point, or -1. It only knows the
+// rectangle and the first visible row, so the caller must discard an index
+// past the end of its row slice.
 func (c *Canvas) ListRowAt(r Rect, first int, px, py int16) int {
 	if !r.Contains(px, py) {
 		return -1
@@ -409,8 +429,16 @@ func (c *Canvas) ScrollBarTouch(r Rect, vertical bool, pos float32, active bool,
 		pos += 0.25
 	}
 
-	// A drag anywhere on the bar maps the finger onto the track.
-	if p.Down() && p.DownIn(r) && p.Moved() && trackLen > thumb.H && trackLen > thumb.W {
+	// A drag on the track maps the finger onto it. The arrows are excluded:
+	// a press that began on an arrow must not jump the thumb when the finger
+	// jitters past the tap tolerance.
+	var track Rect
+	if vertical {
+		track = R(r.X, r.Y+thick-1, thick, length-2*thick+2)
+	} else {
+		track = R(r.X+thick-1, r.Y, length-2*thick+2, thick)
+	}
+	if p.Down() && p.DownIn(track) && p.Moved() && trackLen > thumb.H && trackLen > thumb.W {
 		var f, start, span, size int16
 		if vertical {
 			f, start, span, size = p.Y, r.Y+thick-1, trackLen, thumb.H

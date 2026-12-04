@@ -49,7 +49,7 @@ func TestSwipeInputIsReusable(t *testing.T) {
 	}
 	frame(0)
 
-	kr := kb.KeyRect(area, 0)
+	kr := c.SwipeKeyRect(area, 0)
 	x, y := kr.X+kr.W/2, kr.Y+kr.H/2
 	p.Update(x, y, true)
 	frame(10)

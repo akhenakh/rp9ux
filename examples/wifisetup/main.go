@@ -109,8 +109,15 @@ func connect(ssid, pass string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	stop := make(chan struct{})
+	defer close(stop)
 	go func() {
 		for {
+			select {
+			case <-stop:
+				return
+			default:
+			}
 			stack.RecvAndSend()
 			time.Sleep(5 * time.Millisecond)
 		}
@@ -172,13 +179,10 @@ func main() {
 		}
 
 		//doc:begin wifi-firmware
-		// A tap on Connect hands the request over here. Paint the connecting
-		// modal, then block on the radio; the panel keeps that frame while
-		// the join runs.
+		// A tap on Connect hands the request over here. Present already drew
+		// and flushed the Connecting modal on the tap frame; block on the
+		// radio while the panel keeps that frame.
 		if req, ok := ui.TakeConnect(); ok {
-			ui.Frame(now)
-			_ = c.Flush(&display)
-			c.TakeDamage()
 			logf("wifisetup: joining " + req.SSID)
 			ip, err := connect(req.SSID, req.Password)
 			if err != nil {

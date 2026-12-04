@@ -90,8 +90,8 @@ bullets without building a string).
 
 ```go
 // FieldOpts carries the state a field cannot own: focus, the selection
-// (in runes), the caret index, and secret input. Pass Sel0 -1 for no
-// selection and Caret -1 for a hidden caret.
+// (in byte offsets, like TextEdit.Caret), the caret index, and secret
+// input. Pass Sel0 -1 for no selection and Caret -1 for a hidden caret.
 l.Caption("Plain")
 l.Field("glenda", rp9ux.FieldOpts{Sel0: -1, Caret: -1})
 
@@ -161,7 +161,7 @@ c.Hit(rows)
 if !c.Clipped(rows) {
 	c.ListView(rows, listRows[:], a.ListSel, a.ListFirst, true)
 }
-if row := c.ListRowAt(rows, a.ListFirst, a.Ptr.X, a.Ptr.Y); row >= 0 {
+if row := c.ListRowAt(rows, a.ListFirst, a.Ptr.X, a.Ptr.Y); row >= 0 && row < len(listRows) {
 	if a.Ptr.Tapped(rows) {
 		a.ListSel = row
 		c.Damage(rows)

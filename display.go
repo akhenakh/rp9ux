@@ -11,6 +11,9 @@ type BitmapSink interface {
 // bands of a few rows, so a full repaint costs one SPI window per band instead
 // of one row per row. It reads the packed framebuffer two pixels at a time.
 func (c *Canvas) Flush(s BitmapSink) error {
+	if s == nil {
+		return nil
+	}
 	d := c.Dirty()
 	if d.Empty() {
 		return nil
@@ -39,24 +42,24 @@ func (c *Canvas) Flush(s BitmapSink) error {
 			// y*W, so an odd width flips the nibble order from row to row.
 			i := row + x0
 			if i&1 == 1 {
-				v := c.pal[c.pix[i>>1]&0x0F]
-				buf[p], buf[p+1] = uint8(v>>8), uint8(v)
+				v := c.palBE[c.pix[i>>1]&0x0F]
+				buf[p], buf[p+1] = v[0], v[1]
 				p += 2
 				x++
 				i++
 			}
 			for ; x+1 < x1; x += 2 {
 				b := c.pix[i>>1]
-				v := c.pal[b>>4]
-				buf[p], buf[p+1] = uint8(v>>8), uint8(v)
-				v = c.pal[b&0x0F]
-				buf[p+2], buf[p+3] = uint8(v>>8), uint8(v)
+				v := c.palBE[b>>4]
+				buf[p], buf[p+1] = v[0], v[1]
+				v = c.palBE[b&0x0F]
+				buf[p+2], buf[p+3] = v[0], v[1]
 				p += 4
 				i += 2
 			}
 			if x < x1 {
-				v := c.pal[c.pix[i>>1]>>4]
-				buf[p], buf[p+1] = uint8(v>>8), uint8(v)
+				v := c.palBE[c.pix[i>>1]>>4]
+				buf[p], buf[p+1] = v[0], v[1]
 				p += 2
 			}
 		}

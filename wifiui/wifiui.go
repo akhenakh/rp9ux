@@ -316,6 +316,7 @@ func (a *App) drawPassword(now uint32) {
 func (a *App) connect() {
 	if a.Text.Text == "" && a.selected().Secure {
 		a.Step = StepPassword
+		a.C.DamageFull()
 		return
 	}
 	//doc:begin wifi-request

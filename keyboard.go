@@ -258,7 +258,15 @@ func (c *Canvas) keyRow(r Rect, p *Pointer, kb *Keyboard, row []keyDef, y, keyH,
 			c.CenteredText(f, kr, keyLabel(k.label), fg)
 		}
 		if p != nil && p.Tapped(kr) {
-			return c.keyEvent(kb, k)
+			shift, sym := kb.Shift, kb.Sym
+			ev := c.keyEvent(kb, k)
+			if kb.Shift != shift || kb.Sym != sym {
+				// Shift and the symbols page relabel every key. Damage the
+				// whole keyboard so a clipped repaint cannot leave the old
+				// case or layout on the panel.
+				c.Damage(r)
+			}
+			return ev
 		}
 		x += w + gap
 	}
@@ -297,8 +305,8 @@ const textEditCap = 64
 //
 // Edits happen in an internal buffer of 64 bytes, so typing allocates nothing
 // on the heap; a Limit above that is capped by the buffer. After the first
-// edit Text points into that buffer: read it freely, but do not keep the
-// string across later edits.
+// edit Text aliases that buffer: a string saved before an edit reads the
+// edited text afterwards, so copy it if you need a snapshot.
 type TextEdit struct {
 	Text  string
 	Caret int

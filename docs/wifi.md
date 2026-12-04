@@ -58,13 +58,10 @@ blocking join, and hands back the result. The panel keeps the last frame while
 the radio works.
 
 ```go
-// A tap on Connect hands the request over here. Paint the connecting
-// modal, then block on the radio; the panel keeps that frame while
-// the join runs.
+// A tap on Connect hands the request over here. Present already drew
+// and flushed the Connecting modal on the tap frame; block on the
+// radio while the panel keeps that frame.
 if req, ok := ui.TakeConnect(); ok {
-	ui.Frame(now)
-	_ = c.Flush(&display)
-	c.TakeDamage()
 	logf("wifisetup: joining " + req.SSID)
 	ip, err := connect(req.SSID, req.Password)
 	if err != nil {

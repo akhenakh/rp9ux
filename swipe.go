@@ -49,9 +49,8 @@ type SwipeKeyboard struct {
 	Mode  SwipeMode
 	Shift bool
 
-	scale  int16
-	funcH  int16
-	ready  bool
+	// key is the active key index plus one; zero means no key is down, so
+	// the zero value is usable before the first frame.
 	key    int
 	pressX int16
 	pressY int16
@@ -78,32 +77,32 @@ func (c *Canvas) SwipeKeyboardHeight(mode SwipeMode) int16 {
 
 func (c *Canvas) swipeFuncH() int16 { return c.M.ButtonH + 3*c.Scale }
 
-// KeyArea returns the rectangle of the nine big keys inside r.
-func (k *SwipeKeyboard) KeyArea(r Rect) Rect {
-	return R(r.X, r.Y, r.W, r.H-2*k.keyGap()-k.funcH)
-}
-
-func (k *SwipeKeyboard) keyGap() int16 {
-	s := k.scale
+func (c *Canvas) swipeKeyGap() int16 {
+	s := c.Scale
 	if s < 1 {
 		s = 1
 	}
 	return 2 * s
 }
 
-// KeyRect returns the rectangle of key i, laid out in three columns.
-func (k *SwipeKeyboard) KeyRect(r Rect, i int) Rect {
-	area := k.KeyArea(r)
-	gap := k.keyGap()
+// SwipeKeyArea returns the rectangle of the nine big keys inside r.
+func (c *Canvas) SwipeKeyArea(r Rect) Rect {
+	return R(r.X, r.Y, r.W, r.H-2*c.swipeKeyGap()-c.swipeFuncH())
+}
+
+// SwipeKeyRect returns the rectangle of key i, laid out in three columns.
+func (c *Canvas) SwipeKeyRect(r Rect, i int) Rect {
+	area := c.SwipeKeyArea(r)
+	gap := c.swipeKeyGap()
 	rows := 3
 	kw := (area.W - 2*gap) / 3
 	kh := (area.H - int16(rows-1)*gap) / int16(rows)
 	return R(area.X+int16(i%3)*(kw+gap), area.Y+int16(i/3)*(kh+gap), kw, kh)
 }
 
-func (k *SwipeKeyboard) find(r Rect, x, y int16) int {
+func (c *Canvas) swipeFind(r Rect, k *SwipeKeyboard, x, y int16) int {
 	for i := range k.labels() {
-		if k.KeyRect(r, i).Contains(x, y) {
+		if c.SwipeKeyRect(r, i).Contains(x, y) {
 			return i
 		}
 	}
@@ -155,48 +154,39 @@ func swipeGlyph(ch rune, shift bool) rune {
 // on this frame, if any. It draws through clipped repaints so a finger over a
 // key still registers the previous frame's hit rectangles.
 func (c *Canvas) SwipeKeyboard(r Rect, p *Pointer, k *SwipeKeyboard, now uint32) KeyEvent {
-	if c.Scale > 0 {
-		k.scale = c.Scale
-	} else {
-		k.scale = 1
-	}
-	k.funcH = c.M.ButtonH + 3*k.scale
-	if !k.ready {
-		k.key = -1
-		k.ready = true
-	}
 	labels := k.labels()
 	// A held finger is redrawn without a new Pointer sample, so JustPressed
 	// can still be set on the next frame. Only start a press when no key is
 	// already claimed; otherwise the hold clock would restart every frame.
-	if p != nil && p.JustPressed() && k.key < 0 {
-		if i := k.find(r, p.X, p.Y); i >= 0 {
-			k.key, k.pressX, k.pressY, k.downAt = i, p.X, p.Y, now
+	if p != nil && p.JustPressed() && k.key == 0 {
+		if i := c.swipeFind(r, k, p.X, p.Y); i >= 0 {
+			k.key, k.pressX, k.pressY, k.downAt = i+1, p.X, p.Y, now
 			k.held, k.dir = false, swipeTap
-			c.Damage(k.KeyRect(r, i))
+			c.Damage(c.SwipeKeyRect(r, i))
 		}
 	}
-	if p != nil && p.Down() && k.key >= 0 {
+	if p != nil && p.Down() && k.key != 0 {
 		if now-k.downAt >= SwipeHoldDelay {
 			dir := k.direction(p.X, p.Y)
 			if !k.held || dir != k.dir {
-				c.Damage(k.KeyRect(r, k.key))
+				c.Damage(c.SwipeKeyRect(r, k.key-1))
 			}
 			k.held, k.dir = true, dir
 		}
 	}
 
 	ev := KeyEvent{}
-	if p != nil && p.JustReleased() && k.key >= 0 {
+	if p != nil && p.JustReleased() && k.key != 0 {
+		active := k.key - 1
 		// Clear the pressed glyph even when the event only changes the
 		// field: a clipped repaint may not cover this key again.
-		c.Damage(k.KeyRect(r, k.key))
+		c.Damage(c.SwipeKeyRect(r, active))
 		dir := swipeTap
 		if k.held {
 			dir = k.dir
 		}
 		switch {
-		case dir == swipeUp && k.key == 0:
+		case dir == swipeUp && active == 0:
 			// The first key doubles as the mode switch: up on Q/1
 			// flips between letters and digits.
 			if k.Mode == SwipeNumeric {
@@ -206,22 +196,25 @@ func (c *Canvas) SwipeKeyboard(r Rect, p *Pointer, k *SwipeKeyboard, now uint32)
 			}
 			k.Shift = false
 			c.DamageFull() // every key and the function row change
-		case dir < len(labels[k.key]):
-			ev = KeyEvent{Kind: KeyRune, R: swipeGlyph(rune(labels[k.key][dir]), k.Shift)}
+		case dir < len(labels[active]):
+			ev = KeyEvent{Kind: KeyRune, R: swipeGlyph(rune(labels[active][dir]), k.Shift)}
 			if k.Shift {
 				k.Shift = false
+				// Every letter changes case when the one-shot shift is
+				// consumed; a clipped field repaint would leave them stale.
+				c.Damage(r)
 			}
 		}
-		k.key, k.held, k.dir = -1, false, swipeTap
+		k.key, k.held, k.dir = 0, false, swipeTap
 	}
 
 	for i, g := range labels {
-		kr := k.KeyRect(r, i)
+		kr := c.SwipeKeyRect(r, i)
 		c.Hit(kr)
 		if c.Clipped(kr) {
 			continue
 		}
-		active := p != nil && k.key == i && p.Down()
+		active := p != nil && k.key == i+1 && p.Down()
 		fill := c.Role(RoleControl)
 		fg := c.Role(RoleText)
 		if active {
@@ -249,7 +242,7 @@ func (k *SwipeKeyboard) drawFan(c *Canvas, kr Rect, g string, dir int, fg Color,
 	u := c.Scale
 	cx, cy := kr.X+kr.W/2, kr.Y+kr.H/2
 	ch := swipeGlyph(rune(g[0]), k.Shift)
-	c.DrawText(c.Body, cx-c.Body.Advance/2, cy-c.Body.Height/2, string(ch), fg)
+	c.DrawRune(c.Body, cx-c.Body.Advance/2, cy-c.Body.Height/2, ch, fg)
 
 	if first {
 		// The first key is also the mode switch: up on Q/1 flips the
@@ -289,14 +282,14 @@ func (k *SwipeKeyboard) drawFan(c *Canvas, kr Rect, g string, dir int, fg Color,
 		if e.d == dir {
 			col = c.Role(RoleFocus)
 		}
-		c.DrawText(c.Small, e.x, e.y, string(swipeGlyph(rune(g[e.d]), k.Shift)), col)
+		c.DrawRune(c.Small, e.x, e.y, swipeGlyph(rune(g[e.d]), k.Shift), col)
 		c.DrawSpriteMap(e.arrow, e.ax, e.ay, col, NoColor)
 	}
 }
 
 func (c *Canvas) swipeFunctions(r Rect, p *Pointer, k *SwipeKeyboard) KeyEvent {
 	gap := 2 * c.Scale
-	y := k.KeyArea(r).Bottom() + gap
+	y := c.SwipeKeyArea(r).Bottom() + gap
 	w := (r.W - 3*gap) / 4
 	var labels [4]string
 	if k.Mode == SwipeNumeric {
@@ -327,6 +320,8 @@ func (c *Canvas) swipeFunctions(r Rect, p *Pointer, k *SwipeKeyboard) KeyEvent {
 			ev = KeyEvent{Kind: KeyRune, R: '.'}
 		case k.Mode == SwipeText && i == 0:
 			k.Shift = !k.Shift
+			// Shift relabels every letter key.
+			c.Damage(r)
 		case k.Mode == SwipeText && i == 1:
 			ev = KeyEvent{Kind: KeySpace, R: ' '}
 		case i == 2:

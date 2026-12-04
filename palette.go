@@ -17,7 +17,7 @@ package rp9ux
 // Color is a 4-bit index into the active theme palette.
 //
 // Asset grids and icons use the 9/UX palette letters (K, W, Y, y, o, c, C, T,
-// D, B, R, 1..5); decodeGrid maps them to these slots.
+// D, B, R, 1..5); Sprite.At maps them to these slots.
 type Color uint8
 
 // The sixteen 9/UX palette slots. Names follow palette.ndb; the slot keeps its

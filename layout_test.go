@@ -44,11 +44,25 @@ func TestFlowNesting(t *testing.T) {
 	l.Label("c")
 	l.End()
 	r := l.Reserve(10, 10)
-	// The row is at least 20 tall and its column content is 26, so the next
-	// widget starts at 26 + the column gap.
-	if r.Y != 32 {
-		t.Fatalf("next widget y = %d, want 32", r.Y)
+	// The row is at least 20 tall and its column content is 20 (two 7 px
+	// labels and one gap), so the next widget starts at 26, not 32.
+	if r.Y != 26 {
+		t.Fatalf("next widget y = %d, want 26", r.Y)
 	}
+}
+
+func TestFlowEndAvoidsDoubleGap(t *testing.T) {
+	c := New(200, 100)
+	l := c.Flow(R(0, 0, 200, 100), nil)
+	l.Row(10)
+	l.Row(10)
+	w := c.ButtonWidth("A")
+	l.Button("A")
+	l.End()
+	if x, _ := l.Cursor(); x != w+c.M.ControlGap {
+		t.Fatalf("nested row cursor x = %d, want %d", x, w+c.M.ControlGap)
+	}
+	l.End()
 }
 
 func TestFlowHitTesting(t *testing.T) {

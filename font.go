@@ -141,6 +141,13 @@ func (c *Canvas) DrawText(f *Font, x, y int16, s string, col Color) int16 {
 	return cx
 }
 
+// DrawRune paints one rune with its top-left corner at (x, y) and returns the
+// x position just past its cell. Apps drawing a single glyph use it instead of
+// converting the rune to a string, which can allocate.
+func (c *Canvas) DrawRune(f *Font, x, y int16, r rune, col Color) int16 {
+	return c.drawRune(f, x, y, r, col)
+}
+
 func (c *Canvas) drawRune(f *Font, x, y int16, r rune, col Color) int16 {
 	sc := int16(f.Scale)
 	if sc < 1 {
@@ -264,7 +271,8 @@ func glyphIndex(r rune) int {
 // maxW. It walks runes and draws them directly, so it never allocates.
 func (c *Canvas) DrawTextClipped(f *Font, x, y int16, s string, maxW int16, col Color) int16 {
 	cx := x
-	if int16(len(s))*f.Advance <= maxW {
+	n := runeCount(s)
+	if int16(n)*f.Advance <= maxW {
 		for _, r := range s {
 			cx = c.drawRune(f, cx, y, r, col)
 		}
@@ -277,10 +285,6 @@ func (c *Canvas) DrawTextClipped(f *Font, x, y int16, s string, maxW int16, col 
 	keep := room - 1
 	head := (keep + 1) / 2
 	tail := keep - head
-	n := 0
-	for range s {
-		n++
-	}
 	i := 0
 	for _, r := range s {
 		if i < head {
@@ -308,11 +312,10 @@ func (c *Canvas) CenteredText(f *Font, r Rect, s string, col Color) {
 // DrawInt draws a signed decimal without building a string.
 func (c *Canvas) DrawInt(f *Font, x, y int16, v int, col Color) int16 {
 	if v == 0 {
-		return c.drawDigit(f, x, y, 0, col)
+		return c.drawRune(f, x, y, '0', col)
 	}
 	if v < 0 {
-		c.DrawText(f, x, y, "-", col)
-		x += f.Advance
+		x = c.drawRune(f, x, y, '-', col)
 		v = -v
 	}
 	var buf [12]byte
@@ -323,52 +326,9 @@ func (c *Canvas) DrawInt(f *Font, x, y int16, v int, col Color) int16 {
 		v /= 10
 	}
 	for ; i < len(buf); i++ {
-		x = c.drawDigit(f, x, y, buf[i], col)
+		x = c.drawRune(f, x, y, rune('0'+buf[i]), col)
 	}
 	return x
-}
-
-func (c *Canvas) drawDigit(f *Font, x, y int16, d byte, col Color) int16 {
-	row := &glyphRows['0'-glyphFirst+d]
-	sc := int16(f.Scale)
-	if sc < 1 {
-		sc = 1
-	}
-	for gy := int16(0); gy < glyphRowsN; gy++ {
-		bits := row[gy]
-		if bits == 0 {
-			continue
-		}
-		for gx := int16(0); gx < 5; gx++ {
-			if bits&(1<<uint(gx)) == 0 {
-				continue
-			}
-			for sy := int16(0); sy < sc; sy++ {
-				for sx := int16(0); sx < sc; sx++ {
-					c.Set(x+gx*sc+sx, y+gy*sc+sy, col)
-				}
-				if f.Bold {
-					c.Set(x+gx*sc+sc, y+gy*sc+sy, col)
-				}
-			}
-		}
-	}
-	return x + f.Advance
-}
-
-func newFont(lineHeight int16, scale uint8, bold bool) Font {
-	adv := 1 + 5*int16(scale)
-	if bold && scale == 1 {
-		// One column for the emboldening, one for the letter gap.
-		adv++
-	}
-	return Font{
-		Height:     7 * int16(scale),
-		Advance:    adv,
-		LineHeight: lineHeight,
-		Scale:      scale,
-		Bold:       bold,
-	}
 }
 
 // Scaled returns the font k times larger. Pair it with Metrics.Scaled so a 7"

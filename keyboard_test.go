@@ -63,3 +63,31 @@ func TestTextEditAfterExternalSet(t *testing.T) {
 		t.Fatalf("text = %q caret = %d, want xyz/3", e.Text, e.Caret)
 	}
 }
+
+// TestKeyboardShiftConsumptionDamagesKeyboard checks that consuming the
+// one-shot shift relabels every key on the next repaint, not just the letter.
+func TestKeyboardShiftConsumptionDamagesKeyboard(t *testing.T) {
+	c := New(320, 240)
+	c.TakeDamage()
+	c.ClearDirty()
+	var p Pointer
+	var kb Keyboard
+	kb.Shift = true
+	r := R(0, 0, 320, c.KeyboardHeight(KeyboardText))
+	c.Keyboard(r, &p, &kb)
+	c.TakeDamage()
+
+	p.Update(15, 32, true) // q, in the second row
+	c.Keyboard(r, &p, &kb)
+	c.TakeDamage()
+	p.Update(15, 32, false)
+	if ev := c.Keyboard(r, &p, &kb); ev != (KeyEvent{Kind: KeyRune, R: 'Q'}) {
+		t.Fatalf("shifted tap = %+v, want Q", ev)
+	}
+	if kb.Shift {
+		t.Fatal("shift was not consumed")
+	}
+	if d, ok := c.TakeDamage(); !ok || d != r {
+		t.Fatalf("damage = %+v (ok=%v), want the whole keyboard %+v", d, ok, r)
+	}
+}

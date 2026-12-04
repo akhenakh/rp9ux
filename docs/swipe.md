@@ -47,6 +47,6 @@ l.SwipeInput(&a.SwipeNum, &a.SwipeKB, now)
 
 ## Layout
 
-`Flow.SwipeKeyboard` places a block of height `SwipeKeyboardHeight`: three rows of big keys and a function row of shift/space/del/ret (or 0/./del/ret). `KeyArea` and `KeyRect` expose the geometry for apps that draw their own chrome.
+`Flow.SwipeKeyboard` places a block of height `SwipeKeyboardHeight`: three rows of big keys and a function row of shift/space/del/ret (or 0/./del/ret). `Canvas.SwipeKeyArea` and `Canvas.SwipeKeyRect` expose the geometry for apps that draw their own chrome.
 
 Because the fan appears after a delay, the firmware must keep drawing frames while a finger is held; the [repaint loop](widgets.md#redraw) in the tutorial does this. A key damages its own rectangle on press, when the direction changes and on release, so a clipped repaint never leaves a key highlighted.

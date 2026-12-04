@@ -146,22 +146,20 @@ func (a *App) statusText() string {
 	if a.statusPage != a.Page || a.statusTheme != a.ThemeIdx || a.status == "" {
 		a.statusPage = a.Page
 		a.statusTheme = a.ThemeIdx
-		var tmp [32]byte
 		n := 0
-		n += copy(tmp[n:], ThemeName(a.ThemeIdx))
-		n += copy(tmp[n:], " · ")
-		n = putInt(tmp[:], n, int(a.Page)+1)
-		tmp[n] = '/'
+		n += copy(a.statusBuf[n:], ThemeName(a.ThemeIdx))
+		n += copy(a.statusBuf[n:], " · ")
+		n = putInt(a.statusBuf[:], n, int(a.Page)+1)
+		a.statusBuf[n] = '/'
 		n++
-		n = putInt(tmp[:], n, int(NumPages))
-		n += copy(tmp[n:], " · ")
-		n = putInt(tmp[:], n, int(a.C.Scale))
-		tmp[n] = 'x'
+		n = putInt(a.statusBuf[:], n, int(NumPages))
+		n += copy(a.statusBuf[n:], " · ")
+		n = putInt(a.statusBuf[:], n, int(a.C.Scale))
+		a.statusBuf[n] = 'x'
 		n++
 		if a.C.Bold {
-			n += copy(tmp[n:], " bold")
+			n += copy(a.statusBuf[n:], " bold")
 		}
-		copy(a.statusBuf[:], tmp[:n])
 		a.status = unsafe.String(unsafe.SliceData(a.statusBuf[:]), n)
 	}
 	return a.status
@@ -435,8 +433,8 @@ func (a *App) pageFields() {
 
 	//doc:begin fields
 	// FieldOpts carries the state a field cannot own: focus, the selection
-	// (in runes), the caret index, and secret input. Pass Sel0 -1 for no
-	// selection and Caret -1 for a hidden caret.
+	// (in byte offsets, like TextEdit.Caret), the caret index, and secret
+	// input. Pass Sel0 -1 for no selection and Caret -1 for a hidden caret.
 	l.Caption("Plain")
 	l.Field("glenda", rp9ux.FieldOpts{Sel0: -1, Caret: -1})
 
@@ -571,7 +569,7 @@ func (a *App) pageLists() {
 	if !c.Clipped(rows) {
 		c.ListView(rows, listRows[:], a.ListSel, a.ListFirst, true)
 	}
-	if row := c.ListRowAt(rows, a.ListFirst, a.Ptr.X, a.Ptr.Y); row >= 0 {
+	if row := c.ListRowAt(rows, a.ListFirst, a.Ptr.X, a.Ptr.Y); row >= 0 && row < len(listRows) {
 		if a.Ptr.Tapped(rows) {
 			a.ListSel = row
 			c.Damage(rows)

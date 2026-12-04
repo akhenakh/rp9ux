@@ -100,6 +100,70 @@ func TestFillRectNibbleEdges(t *testing.T) {
 	}
 }
 
+// TestRoundRectMatchesRoundInside pins the span-based fast path to the same
+// shape the per-pixel corner test defines.
+func TestRoundRectMatchesRoundInside(t *testing.T) {
+	sizes := [][2]int16{{1, 1}, {7, 9}, {12, 12}, {17, 17}, {20, 10}, {30, 15}}
+	radii := []int16{0, 1, 2, 3, 5, 7, 20}
+	for _, sz := range sizes {
+		wi, hi := int(sz[0]), int(sz[1])
+		for _, radius := range radii {
+			r := int(radius)
+			if r > wi/2 {
+				r = wi / 2
+			}
+			if r > hi/2 {
+				r = hi / 2
+			}
+			for _, border := range []bool{false, true} {
+				c := New(sz[0], sz[1])
+				c.Clear(Paper)
+				if border {
+					c.RoundRect(0, 0, sz[0], sz[1], radius, NoColor, Ink)
+				} else {
+					c.RoundRect(0, 0, sz[0], sz[1], radius, Ink, NoColor)
+				}
+				for y := 0; y < hi; y++ {
+					for x := 0; x < wi; x++ {
+						want := roundInside(x, y, wi, hi, r)
+						if border {
+							want = want && (!roundInside(x-1, y, wi, hi, r) ||
+								!roundInside(x+1, y, wi, hi, r) ||
+								!roundInside(x, y-1, wi, hi, r) ||
+								!roundInside(x, y+1, wi, hi, r))
+						}
+						if got := c.At(int16(x), int16(y)) == Ink; got != want {
+							t.Fatalf("%dx%d r=%d border=%v: pixel %d,%d = %v, want %v",
+								sz[0], sz[1], radius, border, x, y, got, want)
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestFillRectOddWidth(t *testing.T) {
+	c := New(19, 4)
+	for start := int16(0); start < 4; start++ {
+		for w := int16(1); w <= 6; w++ {
+			c.Clear(Paper)
+			c.FillRect(start, 0, w, 4, Ink)
+			for y := int16(0); y < 4; y++ {
+				for x := int16(0); x < 19; x++ {
+					want := Paper
+					if x >= start && x < start+w {
+						want = Ink
+					}
+					if got := c.At(x, y); got != want {
+						t.Fatalf("start=%d w=%d at %d,%d = %d, want %d", start, w, x, y, got, want)
+					}
+				}
+			}
+		}
+	}
+}
+
 func TestDirtyRectTracksPaint(t *testing.T) {
 	c := New(64, 32)
 	c.ClearDirty()

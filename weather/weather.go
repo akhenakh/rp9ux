@@ -138,17 +138,29 @@ func (a *App) drawDate(r rp9ux.Rect, snap Snapshot) {
 func (a *App) drawTemp(r rp9ux.Rect, snap Snapshot) {
 	c := a.C
 	col := c.Role(rp9ux.RoleText)
-	whole := snap.TempTenths / 10
-	frac := snap.TempTenths % 10
+	tenths := int(snap.TempTenths)
+	neg := tenths < 0
+	if neg {
+		tenths = -tenths
+	}
+	whole := tenths / 10
+	frac := tenths % 10
 	digits := 1
 	for v := whole; v >= 10; v /= 10 {
 		digits++
 	}
-	width := int16(digits+3) * a.temp.Advance // digits, '.', fraction, 'C'
+	cells := digits + 3 // digits, '.', fraction, 'C'
+	if neg {
+		cells++
+	}
+	width := int16(cells) * a.temp.Advance
 	x := r.X + (r.W-width)/2
-	x = c.DrawInt(&a.temp, x, r.Y, int(whole), col)
+	if neg {
+		x = c.DrawText(&a.temp, x, r.Y, "-", col)
+	}
+	x = c.DrawInt(&a.temp, x, r.Y, whole, col)
 	x = c.DrawText(&a.temp, x, r.Y, ".", col)
-	x = c.DrawInt(&a.temp, x, r.Y, int(frac), col)
+	x = c.DrawInt(&a.temp, x, r.Y, frac, col)
 	c.DrawText(&a.temp, x, r.Y, "C", col)
 }
 

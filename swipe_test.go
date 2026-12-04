@@ -15,12 +15,12 @@ func tapSwipe(c *Canvas, k *SwipeKeyboard, p *Pointer, x, y int16) KeyEvent {
 }
 
 func swipeKeyPoint(c *Canvas, k *SwipeKeyboard, i int) (int16, int16) {
-	r := k.KeyRect(swipeArea(c), i)
+	r := c.SwipeKeyRect(swipeArea(c), i)
 	return r.X + r.W/2, r.Y + r.H/2
 }
 
 func swipeFuncPoint(c *Canvas, k *SwipeKeyboard, i int) (int16, int16) {
-	a := k.KeyArea(swipeArea(c))
+	a := c.SwipeKeyArea(swipeArea(c))
 	gap := 2 * c.Scale
 	w := (a.W - 3*gap) / 4
 	return a.X + int16(i)*(w+gap) + w/2, a.Bottom() + gap + c.M.ButtonH/2
@@ -46,6 +46,33 @@ func TestSwipeTextLowercaseAndShift(t *testing.T) {
 	}
 	if k.Shift {
 		t.Fatal("shift was not consumed")
+	}
+}
+
+// TestSwipeShiftConsumptionDamagesKeyboard checks that the one-shot shift
+// clears the case of every key, not only the tapped one.
+func TestSwipeShiftConsumptionDamagesKeyboard(t *testing.T) {
+	c := New(320, 240)
+	var k SwipeKeyboard
+	var p Pointer
+	k.Shift = true
+	area := swipeArea(c)
+	c.SwipeKeyboard(area, &p, &k, 0)
+	c.TakeDamage()
+
+	x, y := swipeKeyPoint(c, &k, 0)
+	p.Update(x, y, true)
+	c.SwipeKeyboard(area, &p, &k, 10)
+	c.TakeDamage()
+	p.Update(x, y, false)
+	if ev := c.SwipeKeyboard(area, &p, &k, 11); ev != (KeyEvent{Kind: KeyRune, R: 'Q'}) {
+		t.Fatalf("shifted tap = %+v, want Q", ev)
+	}
+	if k.Shift {
+		t.Fatal("shift was not consumed")
+	}
+	if d, ok := c.TakeDamage(); !ok || d != area {
+		t.Fatalf("damage = %+v (ok=%v), want the whole keyboard %+v", d, ok, area)
 	}
 }
 
@@ -131,12 +158,12 @@ func TestSwipeHeldKeyIsClearedOnRelease(t *testing.T) {
 	c.TakeDamage()
 
 	for i := 0; i < 4; i++ {
-		r := k.KeyRect(swipeArea(c), i)
+		r := c.SwipeKeyRect(swipeArea(c), i)
 		x, y := r.X+r.W/2, r.Y+r.H/2
 		p.Update(x, y, true)
 		c.SwipeKeyboard(swipeArea(c), &p, &k, 1000)
 		c.SwipeKeyboard(swipeArea(c), &p, &k, 1300)
-		to := k.KeyRect(swipeArea(c), (i+1)%9)
+		to := c.SwipeKeyRect(swipeArea(c), (i+1)%9)
 		tx, ty := to.X+to.W/2, to.Y+to.H/2
 		p.Update(tx, ty, true)
 		c.SwipeKeyboard(swipeArea(c), &p, &k, 1310)
