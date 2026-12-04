@@ -194,6 +194,20 @@ task docs:check  # fail when docs/ is stale (also part of go test)
 
 ## Examples
 
+### Flashing the board
+
+Put the Waveshare RP2350-Touch-LCD-2 in BOOTSEL mode (hold **BOOT**, tap
+**RESET**) so its `RP2350` volume mounts, then:
+
+```sh
+task flash                 # the big-key keyboard
+task flash APP=tutorial
+task flash APP=custom
+task flash APP=wifisetup
+```
+
+`task flash` runs TinyGo's MSD upload; no debug probe is needed.
+
 ### Tutorial — `examples/tutorial`
 
 The library's own sheet, one page per topic: buttons, choices, fields, the

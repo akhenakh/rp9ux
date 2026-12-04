@@ -176,6 +176,14 @@ tasks:
     cmds:
       - 'rp2350sim-ui --board touch-lcd2 --tab lcd {{.KEYS}}'
 
+  flash:
+    desc: 'Upload an example to the Touch-LCD-2 in BOOTSEL (APP=bigkeys|tutorial|custom|wifisetup)'
+    vars:
+      APP: '{{.APP | default "bigkeys"}}'
+    dir: examples/{{.APP}}
+    cmds:
+      - '{{.TINYGO}} flash -target={{.TARGET}} .'
+
   size:
     desc: Report flash and RAM for the example firmwares
     deps: [build]
