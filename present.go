@@ -9,19 +9,36 @@ type Framer interface {
 // Present paints one interactive frame and flushes it to the display.
 //
 // It performs the redraw bookkeeping every firmware would otherwise repeat:
-// the first pass is clipped to the widget under the pointer using the previous
-// frame's hit map, and when a widget changed or consumed a tap the damaged
-// rectangle is drawn once more before only that region is flushed. A page,
-// theme or modal change calls DamageFull and the second pass covers the screen.
+// while a press is active (and for its release sample) the first pass is
+// clipped to the widget under the pointer using the previous frame's hit map,
+// and when a widget changed or consumed a tap the damaged rectangle is drawn
+// once more before only that region is flushed. Idle frames paint the whole
+// screen again, so an autonomous clock or monitor keeps updating while no
+// finger is down. A page, theme or modal change calls DamageFull and the second
+// pass covers the screen.
 //
 // The caller still owns touch sampling and frame pacing; call Present when a
 // frame is due. p may be nil for a display with no pointer.
 func (c *Canvas) Present(app Framer, p *Pointer, now uint32, s BitmapSink) error {
 	clipped := false
 	if p != nil {
-		if hit, ok := c.HitAt(p.X, p.Y); ok {
-			c.SetRepaint(hit)
-			clipped = true
+		// Clip a press (pressed feedback) and the one release sample that
+		// clears it. An idle frame must draw everything: the clock and the
+		// rest of the UI keep changing while no finger is down.
+		clip := p.Down()
+		if p.JustReleased() {
+			if !c.presentedUp {
+				clip = true
+				c.presentedUp = true
+			}
+		} else {
+			c.presentedUp = false
+		}
+		if clip {
+			if hit, ok := c.HitAt(p.X, p.Y); ok {
+				c.SetRepaint(hit)
+				clipped = true
+			}
 		}
 	}
 	app.Frame(now)
@@ -39,16 +56,23 @@ func (c *Canvas) Present(app Framer, p *Pointer, now uint32, s BitmapSink) error
 			c.DamageFull()
 			d, _ = c.TakeDamage()
 		}
-		full := d.W >= c.W && d.H >= c.H
-		c.ClearDirty()
-		if !full {
-			c.SetRepaint(d)
+		if !clipped {
+			// The first pass painted the whole screen; the widget changed
+			// after drawing, so paint it once more whole.
+			app.Frame(now)
+			c.TakeDamage()
+		} else {
+			full := d.W >= c.W && d.H >= c.H
+			c.ClearDirty()
+			if !full {
+				c.SetRepaint(d)
+			}
+			app.Frame(now)
+			if !full {
+				c.ClearRepaint()
+			}
+			c.TakeDamage()
 		}
-		app.Frame(now)
-		if !full {
-			c.ClearRepaint()
-		}
-		c.TakeDamage()
 	}
 	return c.Flush(s)
 }

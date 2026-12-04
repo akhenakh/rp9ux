@@ -45,6 +45,51 @@ func TestPresentFlushesOneFrame(t *testing.T) {
 	}
 }
 
+type tickingApp struct {
+	c     *Canvas
+	frame int
+}
+
+func (a *tickingApp) Frame(now uint32) {
+	a.frame++
+	a.c.Hit(R(0, 0, 10, 10))
+	a.c.Set(50, 50, Color(a.frame%16))
+}
+
+// TestPresentDoesNotClipIdleFrames checks the release bug: Pointer retains
+// JustReleased until the next Update, but the frame after the release is idle
+// and must paint the whole screen again.
+func TestPresentDoesNotClipIdleFrames(t *testing.T) {
+	c := New(100, 100)
+	c.TakeDamage()
+	c.ClearDirty()
+	a := &tickingApp{c: c}
+	var p Pointer
+	var s presentSink
+
+	if err := c.Present(a, nil, 0, &s); err != nil {
+		t.Fatal(err)
+	}
+	p.Update(5, 5, true)
+	if err := c.Present(a, &p, 1, &s); err != nil {
+		t.Fatal(err)
+	}
+	p.Update(5, 5, false)
+	if err := c.Present(a, &p, 2, &s); err != nil {
+		t.Fatal(err)
+	}
+	afterRelease := c.At(50, 50)
+
+	// No new touch sample: JustReleased is still true. The pixel outside the
+	// hit rectangle must still update on this idle frame.
+	if err := c.Present(a, &p, 3, &s); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.At(50, 50); got == afterRelease {
+		t.Fatalf("idle frame did not repaint the screen (pixel stayed %d)", got)
+	}
+}
+
 func TestPresentDrawsDamageAgain(t *testing.T) {
 	c := New(320, 240)
 	c.TakeDamage()

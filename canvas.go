@@ -96,6 +96,12 @@ type Canvas struct {
 	repaint    Rect
 	repainting bool
 
+	// presentedUp tracks the release sample a Present has already clipped
+	// for. Pointer keeps JustReleased set until the next Update, and a
+	// firmware only feeds Update on edges, so idle frames must not keep
+	// clipping to the released widget.
+	presentedUp bool
+
 	theme *Theme
 	pal   [NumColors]uint16
 	// Flush converts rows through this buffer, bandRows rows at a time.

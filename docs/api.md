@@ -395,10 +395,13 @@ func (*Canvas) Present(app Framer, p *Pointer, now uint32, s BitmapSink) error
 Present paints one interactive frame and flushes it to the display.
 
 It performs the redraw bookkeeping every firmware would otherwise repeat:
-the first pass is clipped to the widget under the pointer using the previous
-frame's hit map, and when a widget changed or consumed a tap the damaged
-rectangle is drawn once more before only that region is flushed. A page,
-theme or modal change calls DamageFull and the second pass covers the screen.
+while a press is active (and for its release sample) the first pass is
+clipped to the widget under the pointer using the previous frame's hit map,
+and when a widget changed or consumed a tap the damaged rectangle is drawn
+once more before only that region is flushed. Idle frames paint the whole
+screen again, so an autonomous clock or monitor keeps updating while no
+finger is down. A page, theme or modal change calls DamageFull and the second
+pass covers the screen.
 
 The caller still owns touch sampling and frame pacing; call Present when a
 frame is due. p may be nil for a display with no pointer.
